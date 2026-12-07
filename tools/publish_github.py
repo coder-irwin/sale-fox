@@ -215,6 +215,26 @@ def verify(emails, phones, secrets, public=False):
     print("sanitize check: no real identifiers, credentials or secret files in the mirror")
 
 
+def syntax_check():
+    """Name / ID replacement must never break code: compile every .py and lint-parse the frontend."""
+    bad = []
+    for f in MIRROR.rglob("*.py"):
+        if ".git" in f.relative_to(MIRROR).parts:
+            continue
+        try:
+            compile(f.read_bytes(), str(f), "exec")
+        except SyntaxError as exc:
+            bad.append(f"{f.relative_to(MIRROR)}:{exc.lineno}: {exc.msg}")
+    front = GATEWAY / "sale-fox-frontend-main"
+    r = subprocess.run(["npx", "--prefix", str(front), "oxlint", str(MIRROR / "ecommerce-gateway" / "sale-fox-frontend-main" / "src")],
+                       cwd=front, text=True, capture_output=True)
+    if r.returncode != 0:
+        bad.append("frontend lint errors:\n" + "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "error" in l.lower())[:3000])
+    if bad:
+        sys.exit("SYNTAX CHECK FAILED on the sanitized copy:\n  " + "\n  ".join(bad))
+    print("syntax check: all Python compiles; frontend lint has no errors")
+
+
 def run_tests():
     backend = MIRROR / "ecommerce-gateway" / "sale-fox-backend-main"
     env = {**os.environ, "AUTOMATION_CHECKOUT_DISABLED": ""}
@@ -273,6 +293,7 @@ def main():
         public_maps_cache["ids"], public_maps_cache["gsts"] = list(im), list(gm)
     build_mirror(files, emails, phones, public)
     verify(emails, phones, secrets, public)
+    syntax_check()
     run_tests()
     verify(emails, phones, secrets, public)
     publish(a.repo, a.message, a.dry_run)

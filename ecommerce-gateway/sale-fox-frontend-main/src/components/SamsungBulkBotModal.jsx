@@ -205,12 +205,12 @@ export default function SamsungBulkBotModal({ product, onClose }) {
         const isPhone = /\b(phone|mobile|smartphone|iphone|galaxy|redmi|realme|oneplus|vivo|oppo|pixel|moto|poco|iqoo|nothing phone)\b/.test(title)
           && !/\b(earbuds?|airdopes|buds|headphones?|earphones?|case|cover|charger|cable|watch|tablet|tab|protector)\b/.test(title);
         const accounts = Array.isArray(config.accounts) ? config.accounts : [];
-        const Client Co = registry.find((g) => g.gstin === "07QQQQQ0002Q1ZZ");
-        if (brandKey === "flipkart" && isPhone && Client Co && accounts.some((a) => Number(a.account) === 2)) {
+        const autoGstProfile = registry.find((g) => g.gstin === "07QQQQQ0002Q1ZZ");
+        if (brandKey === "flipkart" && isPhone && autoGstProfile && accounts.some((a) => Number(a.account) === 2)) {
           setSelectedAccount(2);
-          setGstNumber(Client Co.gstin);
-          setGstBusinessName(Client Co.name);
-          setAutoPicked(`Phone on Flipkart: auto-picked ID 2 (Client Co) with GST ${Client Co.gstin}. Change below if needed.`);
+          setGstNumber(autoGstProfile.gstin);
+          setGstBusinessName(autoGstProfile.name);
+          setAutoPicked(`Phone on Flipkart: auto-picked ID 2 (Client Co) with GST ${autoGstProfile.gstin}. Change below if needed.`);
         }
         setPaymentMethod((current) => methods.includes(current) ? current : (methods.includes("cod") ? "cod" : methods[0] || ""));
         setCards((config.cards || []).map((card, index) => ({
