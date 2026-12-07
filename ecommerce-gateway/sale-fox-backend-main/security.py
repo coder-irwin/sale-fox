@@ -45,6 +45,7 @@ SENSITIVE_LIMITS = [  # (path fragment, max requests, per seconds)
     ("/orders/cancel", 10, 60),
     ("/import-cards", 5, 60),
     ("/offers/gst-check", 10, 60),
+    ("/compare-everywhere", 30, 60),
     ("/login", 10, 300),
 ]
 _hits: Dict[str, Deque[float]] = defaultdict(deque)

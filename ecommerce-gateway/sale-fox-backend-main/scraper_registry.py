@@ -147,22 +147,19 @@ def run_scraper(
     def _scrape():
         if slug == "amazon":
             scraper = scraper_class(driver=None, config={"domain": "https://www.amazon.in"})
-            results = scraper.scrape_search_results(
-                query=query,
-                max_pages=pages,
-                min_price=minimum,
-                max_price=maximum,
-                in_stock_only=in_stock_only,
-                prime_only=bool(payload.get("prime_only", False)),
-                min_rating=payload.get("min_rating"),
-                progress_callback=lambda event: _callback(
-                    progress_callback,
-                    40,
-                    event.get("message", event.get("stage", "Scraping Amazon")),
-                ),
-                deep_scan=bool(payload.get("deep_scan", True)),
-                use_turbo=True,
-            )
+            try:
+                return scraper.scrape_search_results(
+                    query=query, max_pages=pages, min_price=minimum, max_price=maximum, in_stock_only=in_stock_only,
+                    prime_only=bool(payload.get("prime_only", False)), min_rating=payload.get("min_rating"),
+                    progress_callback=lambda event: _callback(progress_callback, 40, event.get("message", event.get("stage", "Scraping Amazon"))),
+                    deep_scan=bool(payload.get("deep_scan", True)), use_turbo=True)
+            except RuntimeError as exc:
+                if "blocked" not in str(exc).lower():
+                    raise
+                # Amazon answers the fast path with a JavaScript challenge (Akamai bm-verify); a real browser passes it.
+                # Search the way a person does: in the signed-in Amazon browser profile.
+                _callback(progress_callback, 50, "Amazon asked for a browser check; searching in the Amazon browser")
+                return _amazon_browser_search(scraper_class, query, pages, minimum, maximum, in_stock_only)
         elif slug in ("apple", "oppo", "vivo", "xiaomi"):
             # Live official-store data only (scrapers/official_stores.py); hard-coded catalogues retired 6 Dec 2026
             _callback(progress_callback, 40, f"Reading {SCRAPERS[slug]['name']} official store")
@@ -307,6 +304,8 @@ def run_scraper(
          "_currency": "INR"}
         for index, product in enumerate(relevant)
     ]
+    import product_identity
+    normalized = [product_identity.tag(product, slug) for product in normalized]
     _callback(
         progress_callback, 95,
         f"Saving {len(normalized)} {store_name} products"
@@ -314,6 +313,21 @@ def run_scraper(
         + (f" ({dropped} unrelated results dropped)" if dropped and match_type == "exact" else ""),
     )
     return normalized
+
+
+def _amazon_browser_search(scraper_class, query, pages, minimum, maximum, in_stock_only):
+    """Amazon search in the Amazon profile's own Chrome (started in the background if closed), in a new tab."""
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parent / "automation"))
+    import price_breakdown  # shares the lock that serialises use of the store profile browsers
+    with price_breakdown._browser_lock:
+        driver = price_breakdown.profile_tab("amazon", "amazon", 1)
+        try:
+            scraper = scraper_class(driver=driver, config={"domain": "https://www.amazon.in"})
+            return scraper.scrape_search_results(query=query, max_pages=pages, min_price=minimum, max_price=maximum,
+                                                 in_stock_only=in_stock_only, use_turbo=False)
+        finally:
+            price_breakdown.close_profile_tab(driver)
 
 
 def _text(value: Any) -> str:

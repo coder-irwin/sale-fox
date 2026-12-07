@@ -138,13 +138,8 @@ def matches_query(query: str, title: str, brand: str = "", seller: str = "") -> 
     seller_l = str(seller or "").lower()
 
     if keyword and keyword not in _GENERIC_KEYWORDS:
-        if re.search(r"\b(ai|pulse)\b", keyword, re.I):
-            matches_ai = (
-                any(token in name for token in ("ai", "galaxy", "5g", "ultra", "pro"))
-                or any(token in brand_l for token in ("samsung", "apple", "croma"))
-            )
-            if not matches_ai and keyword not in name:
-                return False
+        if False:  # the old "ai / pulse matches every Galaxy, 5G, Pro, Samsung, Apple" rule is gone (7 Dec 2026)
+            pass
         else:
             # Only the product name before the first "|" (pasted titles add a spec list after it).
             identity = keyword.split("|")[0]

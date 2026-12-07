@@ -22,7 +22,7 @@ import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import List, Any, Dict, Optional
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
@@ -117,10 +117,48 @@ def _json_array_after(html: str, key: str) -> Optional[list]:
     return None
 
 
+def _objects_with_key(html: str, key: str, limit: int = 120) -> List[Dict[str, Any]]:
+    """Every JSON object in the page data that has `key` (Flipkart keeps bank, EMI and exchange offers in separate
+    widgets; 'View all' only shows what is already in the page data)."""
+    found, i = [], 0
+    needle = f'"{key}"'
+    while len(found) < limit:
+        i = html.find(needle, i + 1)
+        if i < 0:
+            break
+        depth, j = 0, i
+        while j > 0:  # back to the '{' that opens the object holding the key
+            c = html[j]
+            if c == "}":
+                depth += 1
+            elif c == "{":
+                if depth == 0:
+                    break
+                depth -= 1
+            j -= 1
+        depth = 0
+        for k in range(j, min(len(html), j + 30000)):
+            if html[k] == "{":
+                depth += 1
+            elif html[k] == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        found.append(json.loads(html[j:k + 1]))
+                    except ValueError:
+                        pass
+                    break
+    return found
+
+
 def extract_flipkart(html: str) -> Dict[str, Any]:
     out = _empty()
     offers, seen = [], set()
-    for item in _json_array_after(html, "bankOfferGrid") or []:
+    grid = list(_json_array_after(html, "bankOfferGrid") or [])
+    # all other offer widgets (No Cost EMI per bank, EMI + extra discount, ...) carry the same fields
+    grid += [{"value": o} for o in _objects_with_key(html, "offerTitle") if o.get("offerType") != "EXCHANGE"]
+    exchange = [o for o in _objects_with_key(html, "offerTitle") if o.get("offerType") == "EXCHANGE"]
+    for item in grid:
         value = (item or {}).get("value") or {}
         title = _clean(value.get("offerTitle"))
         sub = ""
@@ -135,12 +173,23 @@ def extract_flipkart(html: str) -> Dict[str, Any]:
             details = [_clean(d.get("contentValue")) for d in sheet.get("staticData", []) if d.get("contentValue")]
         except (KeyError, TypeError):
             pass
-        key = (title, sub, amount)
+        emi = "/m" in amount or "emi" in sub.lower()
+        sub_plain = re.sub(r"\s*•\s*cashback\b", "", sub, flags=re.I)
+        key = (title, sub_plain, amount)
         if title and key not in seen:
             seen.add(key)
-            offers.append({"type": "Bank offer", "bank": title, "card": sub, "discount": amount,
-                           "text": "; ".join(details) or f"{amount} {sub}".strip()})
+            if emi:
+                extra = re.search(r"\+\s*₹\s*([\d,]+)\s*off", sub)
+                offers.append({"type": "EMI offer", "bank": title, "card": sub_plain.split("•")[0].strip() + " (EMI)",
+                               "discount": f"₹{extra.group(1)}" if extra else "",
+                               "text": f"{sub} · {amount}" + (f" ({', '.join(details[:2])})" if details else "")})
+            else:
+                offers.append({"type": "Bank offer", "bank": title, "card": sub, "discount": amount,
+                               "text": "; ".join(details) or f"{amount} {sub}".strip()})
     out["bank_offers"] = offers or None
+    if exchange:
+        out["other_offers"] = [{"type": "Exchange", "text": f"{_clean(o.get('offerTitle'))}: {_clean(o.get('discountedPriceText'))}"}
+                               for o in exchange[:1]]
 
     soup = BeautifulSoup(html, "html.parser")
     text = _clean(soup.get_text(" "))

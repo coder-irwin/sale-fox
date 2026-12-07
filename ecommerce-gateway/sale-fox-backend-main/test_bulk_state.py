@@ -110,7 +110,10 @@ class StateMachineTests(unittest.TestCase):
         t = threading.Thread(target=bulk_runner.run_batch, args=(self.engine, "flipkart", batch, reqs),
                              kwargs={"run_order": run, "sleep": lambda s: threading.Event().wait(0.01)})
         t.start()
-        threading.Event().wait(0.3)
+        for _ in range(100):  # wait for the runner to reach the pause (machine load varies)
+            if batch["status"] == "paused":
+                break
+            threading.Event().wait(0.05)
         self.assertEqual((batch["status"], run.calls), ("paused", []))
         batch["_pause"].clear()
         t.join(5)

@@ -95,11 +95,8 @@ class SamsungScraper:
             if re.search(r"\b" + re.escape(b) + r"\b", q):
                 return False
 
-        # If user queries AI terms ("ai", "ai pulse", "pulse", "ai phone", "smart")
-        # Match Samsung's flagship Galaxy AI smartphones (S24, S26, Fold, Flip, Ultra)
-        if any(term in q for term in ["ai", "pulse", "smart"]):
-            if any(v in t for v in ["s24", "s26", "s23", "ultra", "fold", "flip", "ai", "galaxy"]):
-                return True
+        # (Removed 7 Dec 2026: "ai" / "pulse" / "smart" searches used to return every Galaxy flagship, so a search for
+        # the AI+ Pulse 2 phone listed Samsung's whole catalogue as exact matches.)
 
         # Check for budget filter queries like "under 20000", "under 25k", "under 50k"
         if "under" in q or "below" in q or "budget" in q:
@@ -188,10 +185,8 @@ class SamsungScraper:
         q_tokens = [w for w in re.split(r"\s+", q) if w and w not in noise]
         if not q_tokens:
             return True
-        for tok in q_tokens:
-            if tok in t:
-                return True
-        return False
+        # every search word must appear as a whole word ("2" must not match "256 GB", "ai" must not match "detail")
+        return all(re.search(rf"(^|[^a-z0-9]){re.escape(tok)}($|[^a-z0-9])", t) for tok in q_tokens)
 
     # -------------------------------------------------------------
     # PRIMARY TURBO FETCHING ENGINE
@@ -638,7 +633,7 @@ class SamsungScraper:
         products = [p for p in products if (p.get("price_num") or 0) >= 5000]
 
         q = str(query or "").strip().lower()
-        if not q or q in ["all", "smartphones", "galaxy", "5g", "samsung", "phones", "ai pulse 2", "ai", "pulse"]:
+        if not q or q in ["all", "smartphones", "galaxy", "5g", "samsung", "phones"]:
             return products
 
         filtered = [

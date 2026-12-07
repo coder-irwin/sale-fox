@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import random
 import re
 import sys
@@ -246,7 +247,7 @@ def ensure_amazon_cookies() -> None:
     if need_refresh:
         try:
             cmd = [
-                CURL_BIN, "-s", "-c", str(COOKIE_FILE),
+                CURL_BIN, "-s", "-o", os.devnull, "-c", str(COOKIE_FILE),  # body discarded (only cookies are wanted)
                 "-H", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
                 "-H", "Accept-Language: en-US,en;q=0.9",
                 "https://www.amazon.in/"

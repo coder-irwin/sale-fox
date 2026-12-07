@@ -86,3 +86,67 @@ Regression tests added: `test_hardening.py` (11 tests). Suite: **205 run, 0 fail
 Evidence files:
 - `logs/stress_search*.json`, `price_accuracy.json`, `page_price_check.json`;
 - `offers_coverage.json`, `attack_api.json`, `checkout_to_pause_*.json`.
+
+---
+
+# Afternoon session: compare-everywhere, full offers, GST, checkout on 4 stores, search fix (7 Dec 2026, 14:00–15:30)
+
+**Method:** each store was observed by hand first (screens, page structure, what a person clicks), then scripted against what was actually there.
+
+## New: one product → every store (`compare_everywhere.py`, `product_identity.py`, dashboard "Compare on all stores")
+- **Identity per listing:** brand, model, storage, RAM, colour, refurbished, manufacturer code. Real titles from all 10 stores parse to one model (e.g. S25 on 6 stores, 33 listings).
+- **Results:** one card per product (59 S25 listings → 6 product cards: S25, S25 refurbished, FE, Edge, Ultra, Ultra refurbished).
+- **One click** opens: every store × storage × colour; lowest price; all bank offers; GST status.
+
+**Live coverage (exact model; "related" never used for prices):**
+
+| Product | Stores selling it |
+|---|---|
+| S25 | 6 / 10 |
+| iPhone 17 | 6 / 10 |
+| Galaxy A56 | 5 / 10 |
+| OPPO Reno 16 | 4 / 10 |
+| Redmi Note 14 | 3 / 10 (Amazon sells only Pro / Pro+; Croma only Note 17) |
+| Nord CE5 | Flipkart |
+
+Flipkart has no base iPhone 16 (checked by hand on its own search, pages 1–2).
+
+## Offers: all of them, not the top 3
+- **Flipkart:** 3 → 15 offers. Bank cashbacks, HDFC "No Cost EMI + ₹2,000 off" (a real price cut), 11 No Cost EMI plans shown without fake savings.
+- **Amazon:** full "See all offers" sheet (payment offers, EMI plans tab with processing fee, cashback, partner / GST). It now works even when the Amazon window is closed (profile started in the background).
+- **Croma** 6, **Reliance** 3, **JioMart** 4 (incl. No Cost EMI per bank).
+
+## GST (seen at checkout)
+| Store | GST invoice |
+|---|---|
+| Amazon | ✅ product page (Amazon Business) |
+| Flipkart | ✅ checkout check |
+| JioMart | ✅ "Add GSTIN: claim GST credit up to 18%" in the cart |
+| Reliance | ✅ "Get GST Invoice" on order review |
+| Croma | not confirmed: the Croma account needs a one-time sign-in (OTP to the owner's phone) |
+
+## Checkout (real accounts; stopped before paying; nothing ordered)
+| Store | Result |
+|---|---|
+| Flipkart | ✅ "Place Order" ₹12,197 |
+| Amazon | ✅ "Place your order" ₹12,358 |
+| Reliance | ✅ "Pay Now" ₹74,999 (approval pause, only the S25 in the order) |
+| JioMart | ✅ JioOnePay, "Pay via QR Code" selected, ₹67,499 after the 10% UPI offer (stopped before Generate QR) |
+| Croma | needs the one-time sign-in |
+
+## Serious bugs found and fixed
+1. **Search "ai pulse 2" listed whole catalogues** (Samsung 153, OPPO 79, Apple 54, Mi 17) as exact matches. An old "ai / pulse" special case existed in 3 places (backend filter, dashboard filter, Samsung scraper), and the Samsung fallback matched any single word inside another (the "2" in "256 GB"). All removed: now only the AI+ Pulse 2 matches.
+2. **Approval guard skipped Reliance's "Pay Now"**: any URL with `/cart` was exempt and Reliance's order review is `/cart/order-review`. Now only real cart pages are exempt.
+3. **Leftover cart items would have been bought** (Reliance: 2 boAt earbuds, +₹3,797; JioMart: boAt Airdopes Joy, +₹799). The cleaner logged "cart is clean" without checking. Now:
+   - real clicks, plus Reliance's confirm pop-up and JioMart's quantity stepper;
+   - the cart is verified empty, otherwise the run stops ("nothing was ordered").
+4. **Reliance UPI reported "payment active" without doing anything.** It now opens JioOnePay, selects QR and confirms it.
+5. **JioMart UPI** not recognised on JioOnePay ("Pay via QR Code"); gateway timeouts now refresh once and report clearly.
+6. **Amazon challenge pages (Akamai bm-verify):**
+   - searches fall back to the signed-in Amazon browser instead of failing;
+   - stale profile windows are restarted;
+   - the last tab is never closed;
+   - raw challenge HTML no longer goes into the log.
+7. **Missing product link opened the store homepage**; Flipkart "checkout open" was a false positive from hidden page data.
+
+**Tests:** 217 run, 0 failed (11 skipped by design); dashboard E2E 10 / 10 (incl. one-card-per-product and compare-everywhere).

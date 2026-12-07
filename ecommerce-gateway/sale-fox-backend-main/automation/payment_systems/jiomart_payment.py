@@ -155,7 +155,23 @@ class JioMartPaymentSystem(BasePaymentSystem):
 
     def _pay_upi(self, driver, engine, product_name: str, upi_id: str) -> bool:
         engine.log("Handling JioMart UPI payment.", "ACTION")
-        if not self._click_label(driver, "upi") and not self._click_label(driver, "pay by any upi app"):
+        # JioOnePay (payments.jio.com, Dec 2026) lists UPI as "Pay via QR Code"; older pages say "UPI" / "Pay by any UPI app".
+        # The gateway is sometimes slow or times out: wait for the options, refresh once, and say so if it never loads.
+        labels = ("pay via qr code", "upi", "pay by any upi app", "pay via upi", "upi id")
+        refreshed = False
+        for _ in range(25):
+            if any(self._click_label(driver, label) for label in labels):
+                break
+            body = (driver.execute_script("return document.body ? document.body.innerText : ''") or "").lower()
+            if ("can’t be reached" in body or "can't be reached" in body or "err_" in body) and not refreshed:
+                engine.log("JioMart's payment page did not load; refreshing it once.", "WARNING")
+                driver.refresh()
+                refreshed = True
+            time.sleep(1)
+        else:
+            body = (driver.execute_script("return document.body ? document.body.innerText : ''") or "").lower()
+            if "can’t be reached" in body or "can't be reached" in body or "err_" in body:
+                raise RuntimeError("JioMart's payment page (payments.jio.com) did not load. Nothing was ordered; try again.")
             raise RuntimeError("JioMart did not show a UPI option.")
         entered = False
         for field in driver.find_elements(By.XPATH, "//input[contains(@placeholder, 'UPI ID') or contains(@placeholder, 'VPA') or contains(@name, 'upi')]"):

@@ -1,0 +1,52 @@
+.ce-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; display: flex; align-items: flex-start; justify-content: center; padding: 3vh 2vw; overflow-y: auto; }
+.ce-modal { background: #fff; border-radius: 14px; width: min(1280px, 96vw); padding: 22px 24px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); color: #0f172a; }
+.ce-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.ce-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2563eb; }
+.ce-title { margin: 4px 0 6px; font-size: 24px; }
+.ce-sub { font-size: 13px; color: #475569; }
+.ce-close { border: 0; background: #f1f5f9; border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 16px; }
+.ce-loading { padding: 40px 0; text-align: center; color: #334155; font-size: 15px; }
+.ce-spinner { display: inline-block; width: 16px; height: 16px; border: 3px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; margin-right: 8px; vertical-align: -3px; animation: ce-spin 0.8s linear infinite; }
+@keyframes ce-spin { to { transform: rotate(360deg); } }
+.ce-error { margin: 18px 0; padding: 12px; border-radius: 8px; background: #fef2f2; color: #991b1b; }
+.ce-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 10px; font-size: 14px; }
+.ce-spacer { flex: 1; }
+.ce-chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.ce-chip.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.ce-chip small { opacity: 0.85; margin-left: 4px; }
+.ce-action { border: 0; background: #2563eb; color: #fff; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+.ce-action.ghost { background: #eef2ff; color: #1e3a8a; }
+.ce-action:disabled { opacity: 0.6; cursor: wait; }
+.ce-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ce-table th { text-align: left; font-size: 12px; color: #64748b; font-weight: 600; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+.ce-table td { padding: 10px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.ce-table.small td, .ce-table.small th { padding: 6px 8px; font-size: 13px; }
+.ce-best td { background: #f0fdf4; }
+.ce-missing td { color: #94a3b8; }
+.ce-price { font-size: 18px; font-weight: 700; }
+.ce-price.small { font-size: 15px; color: #047857; }
+.ce-mrp { text-decoration: line-through; }
+.ce-tag { display: inline-block; margin-top: 4px; background: #16a34a; color: #fff; border-radius: 6px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.ce-small { font-size: 12px; color: #64748b; }
+.ce-colours { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-colour { border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 8px; font-size: 12px; color: #0f172a; text-decoration: none; background: #f8fafc; }
+.ce-colour:hover { border-color: #2563eb; }
+.ce-colour em { color: #b91c1c; font-style: normal; }
+.ce-link { display: inline-block; margin-right: 6px; color: #1d4ed8; font-weight: 600; text-decoration: none; }
+.ce-order { border: 0; background: #facc15; border-radius: 6px; padding: 5px 10px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+.ce-linkbtn { border: 0; background: none; color: #1d4ed8; padding: 0; cursor: pointer; font-size: 12px; text-decoration: underline; }
+.ce-offers { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #fcfcfd; }
+.ce-offers-head { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.ce-foot { font-size: 12px; color: #64748b; margin-top: 12px; }
+/* one card per model in search results */
+.mg-toggle { display: flex; gap: 6px; margin: 6px 0 12px; }
+.mg-toggle button { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+.mg-toggle button.on { background: #0f172a; color: #fff; border-color: #0f172a; }
+.mg-card { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); display: flex; flex-direction: column; gap: 8px; }
+.mg-card img { width: 100%; height: 170px; object-fit: contain; }
+.mg-name { font-weight: 700; font-size: 16px; color: #0f172a; }
+.mg-price { font-size: 20px; font-weight: 800; color: #047857; }
+.mg-meta { font-size: 12px; color: #475569; }
+.mg-stores { display: flex; flex-wrap: wrap; gap: 4px; }
+.mg-stores span { font-size: 11px; background: #eef2ff; color: #1e3a8a; border-radius: 6px; padding: 2px 6px; }
+.mg-compare { border: 0; background: #2563eb; color: #fff; border-radius: 8px; padding: 9px 12px; font-weight: 700; cursor: pointer; }

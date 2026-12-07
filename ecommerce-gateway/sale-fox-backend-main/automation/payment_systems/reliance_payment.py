@@ -93,33 +93,47 @@ class ReliancePaymentSystem(BasePaymentSystem):
             return True
 
         # ---------------- 2. UPI ----------------
+        # Observed 7 Dec 2026: Reliance shows "Pay Now" on /cart/order-review; the payment methods appear only
+        # after it, on the JioOnePay gateway (payments.jio.com), where UPI is "Pay via QR Code". "Pay Now" is a
+        # guarded final step (review_guard pauses for approval). After approval: open the gateway, pick
+        # "Pay via QR Code" and stop before "Generate QR code" - the person scans and pays in their UPI app.
         elif "upi" in p_meth:
-            engine.log("Handling Reliance UPI payment.", "ACTION")
+            engine.log("Handling Reliance UPI payment (JioOnePay gateway).", "ACTION")
+            # A normal element click (observed to open JioOnePay; the CDP "hard" click does not reach this React
+            # button in a background window). The approval guard intercepts this click and pauses for approval.
+            pay = [b for b in driver.find_elements(By.CSS_SELECTOR, "button")
+                   if b.is_displayed() and (b.text or "").strip().lower() in ("pay now", "proceed to pay", "proceed to payment")]
+            if not pay:
+                raise RuntimeError("Reliance Digital's Pay Now button was not found. Nothing was paid.")
+            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", pay[0])
             try:
-                for tab in driver.find_elements(By.XPATH, "//input[@type='radio' and contains(@value, 'UPI')] | //span[contains(text(), 'UPI')] | //div[contains(text(), 'UPI')]"):
-                    if tab.is_displayed():
-                        self.click_element_hard(driver, tab)
-                        break
-                for u_inp in driver.find_elements(By.XPATH, "//input[contains(@placeholder, 'UPI ID') or contains(@placeholder, 'VPA') or contains(@name, 'upi')]"):
-                    if u_inp.is_displayed():
-                        u_inp.clear()
-                        u_inp.send_keys(upi_id)
-                        driver.execute_script("arguments[0].dispatchEvent(new Event('input', {bubbles: true}));", u_inp)
-                        engine.log("Entered the configured Reliance UPI ID.", "SUCCESS")
-                        break
-                self.click_final_action(driver, ["verify", "pay now", "continue"])
-            except Exception as e:
-                engine.log(f"Reliance UPI step failed: {e}", "ERROR")
-                raise
-
+                pay[0].click()
+            except Exception:
+                self.click_element_hard(driver, pay[0])
+            for _ in range(30):
+                if "payments.jio.com" in (driver.current_url or ""):
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError("Reliance Digital's payment page (JioOnePay) did not open. Nothing was paid.")
+            from payment_systems.jiomart_payment import JioMartPaymentSystem
+            gateway = JioMartPaymentSystem()
+            selected = False
+            for _ in range(25):
+                if any(gateway._click_label(driver, label) for label in ("pay via qr code", "upi", "pay via upi")):
+                    selected = True
+                    break
+                time.sleep(1)
+            if not selected:
+                raise RuntimeError("The JioOnePay page did not show a UPI / QR option. Nothing was paid.")
+            engine.log("Selected 'Pay via QR Code' on JioOnePay. Generate the QR and pay in your UPI app.", "SUCCESS")
             with engine.lock:
                 engine.state["status"] = "awaiting_upi_qr"
                 engine.state["upi_qr_active"] = True
-
             engine.finish_flow(
                 success=True,
-                status_title="UPI Gateway Active",
-                reason="Reliance Digital UPI payment request is active.",
+                status_title="Awaiting UPI payment",
+                reason="Reliance Digital: JioOnePay is open with 'Pay via QR Code' selected; scan and pay in a UPI app.",
                 card_last4="UPI",
                 product_name=product_name,
                 status="awaiting_upi_qr",

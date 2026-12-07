@@ -1,0 +1,20 @@
+{
+ "store": "jiomart",
+ "url": "https://www.jiomart.com/product/samsung-galaxy-s25-5g-128-gb-12-gb-ram-navy-mobile-phone-mhxt4r-17505459",
+ "steps": [
+  {
+   "add_to_cart": "Add to Cart"
+  },
+  {
+   "checkout": null
+  }
+ ],
+ "product_page_gst": [],
+ "cart_has_item": false,
+ "cart_gst": [],
+ "checkout_url": "https://www.jiomart.com/checkout/cart",
+ "checkout_gst": [],
+ "checkout_sample": "Search for \n'Electronics'\n2\nWe couldn't find the page\n\nTry refreshing this page, search for something else or return to the Homepage.\n\nBack to Homepage",
+ "login_needed": false,
+ "removed_from_cart": null
+}

@@ -36,7 +36,9 @@ FINAL_RE = re.compile(
     re.I,
 )
 ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf"  # W3C web element reference
-CART_URL_RE = re.compile(r"/(viewcart|cart)(/|\?|#|$)", re.I)
+# Only real cart pages are exempt (their "Place Order" just opens checkout): /cart, /viewcart, JioMart /cart/bag,
+# Amazon /gp/cart/view.html. Deeper pages such as Reliance's /cart/order-review ("Pay Now") are final steps.
+CART_URL_RE = re.compile(r"/(viewcart|cart)(/(bag|view\.html))?/?(\?|#|$)", re.I)
 MAX_LABEL_CHARS = 150          # longer text = a container, not a button
 APPROVAL_TIMEOUT_S = float(os.environ.get("AUTOMATION_APPROVAL_TIMEOUT_S", "900"))
 

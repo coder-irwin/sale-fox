@@ -11,6 +11,8 @@ import ScraperDropdown from "./components/ScraperDropdown";
 import SortDropdown from "./components/SortDropdown";
 import BankOffersAndComparisonModal from "./components/BankOffersAndComparisonModal";
 import SamsungBulkBotModal from "./components/SamsungBulkBotModal";
+import CompareEverywhere from "./components/CompareEverywhere";
+import ModelGroupGrid from "./components/ModelGroupGrid";
 import BigSearchBar from "./components/BigSearchBar";
 import ProductInfo from "./components/ProductInfo";
 import { ALL_STORES_LABEL, SCRAPERS_CONFIG, isHiddenChannel } from "./services/scrapersConfig.js";
@@ -69,6 +71,9 @@ function App() {
   const [selectedOffersProduct, setSelectedOffersProduct] = useState(null);
   const [activeProductPage, setActiveProductPage] = useState(null);
   const [bulkBotProduct, setBulkBotProduct] = useState(null);
+  const [compareProduct, setCompareProduct] = useState(null); // one click: same model on all stores
+  const [groupByModel, setGroupByModel] = useState(true); // one card per product model (default)
+  const [listingFilterKey, setListingFilterKey] = useState(null); // "See the N listings" of one model
   const [paymentAutomationStores, setPaymentAutomationStores] = useState(() => new Set());
   // Newest unread price-drop alert (polled from the backend checker)
   const [priceDropBanner, setPriceDropBanner] = useState(null);
@@ -750,10 +755,31 @@ function matchesPlatform(product, selectedPlatform) {
               </div>
             )}
 
-            {/* Product Grid */}
-            {filteredSearchResults.length > 0 ? (
+            {/* Product Grid: one card per model (default) or every store listing */}
+            {filteredSearchResults.length > 0 && (
+              <div className="mg-toggle" role="group" aria-label="Result view">
+                <button type="button" className={groupByModel ? "on" : ""} onClick={() => { setGroupByModel(true); setListingFilterKey(null); }}>
+                  One card per product
+                </button>
+                <button type="button" className={!groupByModel ? "on" : ""} onClick={() => setGroupByModel(false)}>
+                  All store listings ({filteredSearchResults.length})
+                </button>
+                {listingFilterKey && !groupByModel && (
+                  <button type="button" onClick={() => setListingFilterKey(null)}>✕ Show every model</button>
+                )}
+              </div>
+            )}
+            {filteredSearchResults.length > 0 && groupByModel ? (
+              <ModelGroupGrid
+                products={filteredSearchResults}
+                onCompare={setCompareProduct}
+                onShowListings={(g) => { setListingFilterKey(g.key); setGroupByModel(false); }}
+              />
+            ) : filteredSearchResults.length > 0 ? (
               <div className="product-grid">
-                {filteredSearchResults.map((product) => (
+                {filteredSearchResults
+                  .filter((product) => !listingFilterKey || (product.modelKey || `title:${(product.name || "").toLowerCase()}`) === listingFilterKey)
+                  .map((product) => (
                   <ProductCard
                     key={product.id}
                     matchType={product.matchType}
@@ -772,6 +798,7 @@ function matchesPlatform(product, selectedPlatform) {
                     brand={product.brand}
                     sourceName={product.sourceName}
                     onOpenOffersModal={setSelectedOffersProduct}
+                    onCompareEverywhere={setCompareProduct}
                     onOpenBulkAutomation={
                       paymentAutomationStores.has(getAutomationStoreId(product.channel))
                         ? setBulkBotProduct
@@ -859,9 +886,30 @@ function matchesPlatform(product, selectedPlatform) {
               </div>
             )}
 
-            {displayedProducts.length > 0 ? (
+            {displayedProducts.length > 0 && (
+              <div className="mg-toggle" role="group" aria-label="Result view">
+                <button type="button" className={groupByModel ? "on" : ""} onClick={() => { setGroupByModel(true); setListingFilterKey(null); }}>
+                  One card per product
+                </button>
+                <button type="button" className={!groupByModel ? "on" : ""} onClick={() => setGroupByModel(false)}>
+                  All store listings ({displayedProducts.length})
+                </button>
+                {listingFilterKey && !groupByModel && (
+                  <button type="button" onClick={() => setListingFilterKey(null)}>✕ Show every model</button>
+                )}
+              </div>
+            )}
+            {displayedProducts.length > 0 && groupByModel ? (
+              <ModelGroupGrid
+                products={displayedProducts}
+                onCompare={setCompareProduct}
+                onShowListings={(g) => { setListingFilterKey(g.key); setGroupByModel(false); }}
+              />
+            ) : displayedProducts.length > 0 ? (
               <div className="product-grid">
-                {displayedProducts.map((product) => (
+                {displayedProducts
+                  .filter((product) => !listingFilterKey || (product.modelKey || `title:${(product.name || "").toLowerCase()}`) === listingFilterKey)
+                  .map((product) => (
                   <ProductCard
                     key={product.id}
                     matchType={product.matchType}
@@ -880,6 +928,7 @@ function matchesPlatform(product, selectedPlatform) {
                     brand={product.brand}
                     sourceName={product.sourceName}
                     onOpenOffersModal={setSelectedOffersProduct}
+                    onCompareEverywhere={setCompareProduct}
                     onOpenBulkAutomation={
                       paymentAutomationStores.has(getAutomationStoreId(product.channel))
                         ? setBulkBotProduct
@@ -982,6 +1031,7 @@ function matchesPlatform(product, selectedPlatform) {
                   brand={product.brand}
                   sourceName={product.sourceName}
                   onOpenOffersModal={setSelectedOffersProduct}
+                    onCompareEverywhere={setCompareProduct}
                   onOpenBulkAutomation={
                     paymentAutomationStores.has(getAutomationStoreId(product.channel))
                       ? setBulkBotProduct
@@ -1066,6 +1116,7 @@ function matchesPlatform(product, selectedPlatform) {
                   brand={product.brand}
                   sourceName={product.sourceName}
                   onOpenOffersModal={setSelectedOffersProduct}
+                    onCompareEverywhere={setCompareProduct}
                   onOpenBulkAutomation={
                     paymentAutomationStores.has(getAutomationStoreId(product.channel))
                       ? setBulkBotProduct
@@ -1329,6 +1380,16 @@ function matchesPlatform(product, selectedPlatform) {
           onClose={() => setSelectedOffersProduct(null)}
           onOrder={(p) => {
             setSelectedOffersProduct(null);
+            setBulkBotProduct(p);
+          }}
+        />
+      )}
+      {compareProduct && (
+        <CompareEverywhere
+          product={compareProduct}
+          onClose={() => setCompareProduct(null)}
+          onOrder={(p) => {
+            setCompareProduct(null);
             setBulkBotProduct(p);
           }}
         />

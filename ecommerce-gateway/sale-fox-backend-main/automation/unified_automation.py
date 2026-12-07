@@ -2207,12 +2207,16 @@ def run_generic_store_pipeline(
             if any(k in page_text for k in ("couldn't find the page", "page not found", "404")) and "cart" not in driver.title.lower():
                 raise RuntimeError(f"The {brand_name} cart page ({cart_url}) no longer exists; the store changed it. Nothing was ordered.")
 
-            # Try to remove previous items
+            # Try to remove previous items. Reliance's control is <div class="delete-btn" aria-label="Remove from Cart">
+            # (observed 7 Dec 2026); a confirmation dialog may follow.
+            remove_xpath = ("//button[contains(., 'Delete') or contains(., 'Remove')] | //a[contains(., 'Delete') or contains(., 'Remove')]"
+                            " | //span[contains(@class, 'delete') or contains(@class, 'remove')]"
+                            " | //div[contains(@class, 'delete-btn') or @aria-label='Remove from Cart' or @aria-label='Remove']")
             removed = 0
-            for _ in range(4):
+            for _ in range(10):
                 try:
-                    removes = driver.find_elements(By.XPATH, "//button[contains(., 'Delete') or contains(., 'Remove')] | //a[contains(., 'Delete') or contains(., 'Remove')] | //span[contains(@class, 'delete') or contains(@class, 'remove')]")
-                    vis = [b for b in removes if b.is_displayed()]
+                    removes = driver.find_elements(By.XPATH, remove_xpath)
+                    vis = [b for b in removes if b.is_displayed() and "wishlist" not in (b.text or "").lower()]
                     if not vis:
                         break
                     try:  # say exactly what is removed (cart checkout would otherwise order it too)
@@ -2220,16 +2224,59 @@ def run_generic_store_pipeline(
                         engine.log(f"Removing from the {brand_name} cart (not part of this order): {row_text.splitlines()[0][:80]}", "WARNING")
                     except Exception:
                         pass
-                    driver.execute_script("arguments[0].click();", vis[0])
+                    # a real click (JS clicks are ignored by these Vue/React carts), then confirm the pop-up
+                    # ("Remove product - Are you sure?  Cancel / Remove": Reliance's confirm is div.yes-btn)
+                    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", vis[0])
+                    try:
+                        vis[0].click()
+                    except Exception:
+                        driver.execute_script("arguments[0].click();", vis[0])
                     removed += 1
                     time.sleep(1.5)
+                    confirms = [c for c in driver.find_elements(By.XPATH,
+                                "//*[contains(@class, 'yes-btn')] | //*[(normalize-space(.)='Remove' or normalize-space(.)='Yes' or "
+                                "normalize-space(.)='Confirm' or normalize-space(.)='Delete') and not(contains(@class, 'delete-btn'))]")
+                                if c.is_displayed() and c != vis[0]
+                                and not c.find_elements(By.XPATH, ".//*[normalize-space(.)='Remove' or normalize-space(.)='Yes']")]
+                    if confirms:
+                        try:
+                            confirms[0].click()
+                        except Exception:
+                            driver.execute_script("arguments[0].click();", confirms[0])
+                        time.sleep(2.5)
                 except Exception:
                     break
 
+            # JioMart has no Remove control: each item card has a quantity stepper and "−" at quantity 1 removes it
+            # (observed 7 Dec 2026: div.cart-item__productCard > button.cart-item__quantityBtnMinus, no pop-up).
+            jiomart_cards = "div.cart-item__productCard"
+            if brand_name.lower() == "jiomart":
+                for _ in range(20):
+                    cards = [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
+                    if not cards:
+                        break
+                    try:
+                        engine.log(f"Removing from the JioMart cart (not part of this order): {cards[0].text.splitlines()[0][:80]}", "WARNING")
+                        minus = cards[0].find_element(By.CSS_SELECTOR, "button.cart-item__quantityBtnMinus")
+                        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", minus)
+                        minus.click()
+                        removed += 1
+                        time.sleep(2.5)
+                    except Exception:
+                        break
+
+            # Never claim a clean cart without checking: cart checkout would order whatever is left.
+            driver.get(cart_url)
+            time.sleep(4)
+            left = [b for b in driver.find_elements(By.XPATH, remove_xpath) if b.is_displayed() and "wishlist" not in (b.text or "").lower()]
+            left += [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
+            if left:
+                raise RuntimeError(f"Could not empty the {brand_name} cart ({len(left)} item(s) still in it). "
+                                   "Nothing was ordered; remove them in the store's cart and try again.")
             if removed > 0:
-                engine.log(f"Cleaned {removed} previous item(s) from {brand_name} cart.", "SUCCESS")
+                engine.log(f"Cleaned {removed} previous item(s) from {brand_name} cart; verified empty.", "SUCCESS")
             else:
-                engine.log(f"{brand_name} cart is clean and ready.", "INFO")
+                engine.log(f"{brand_name} cart checked: empty.", "INFO")
 
         time.sleep(1)
 

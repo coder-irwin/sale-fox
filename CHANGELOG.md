@@ -3,6 +3,22 @@
 All notable changes. Step-by-step history up to 6 Dec 2026 (steps 1–38) is in [`CHANGES.md`](CHANGES.md).
 
 ## [Unreleased]
+### Compare everywhere + checkout hardening (7 Dec 2026, afternoon)
+- **Added:**
+  - `product_identity.py` and `compare_everywhere.py`; `POST /api/compare-everywhere`;
+  - dashboard: one card per product + "Compare on all stores" view;
+  - Flipkart all offers incl. No Cost EMI;
+  - Amazon EMI-plans tab and background profile;
+  - JioMart / Reliance GST status from checkout.
+- **Fixed:**
+  - "ai pulse 2" catalogue dump (3 special cases);
+  - approval guard exemption for Reliance `/cart/order-review`;
+  - unverified cart cleaning (Reliance / JioMart);
+  - Reliance and JioMart UPI on JioOnePay;
+  - Amazon challenge fallback;
+  - stale profile tabs;
+  - curl HTML in log.
+- **Tests:** `test_compare_everywhere.py` (8), more `test_hardening.py`, E2E 10.
 ### End-to-end hardening (7 Dec 2026, afternoon): see docs/E2E_VERIFICATION_REPORT.md
 - **Fixed:**
   - Amazon challenge pages reported as "not sold";

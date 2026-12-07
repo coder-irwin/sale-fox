@@ -19,6 +19,7 @@ function ProductCard({
   specs,
   matchType,
   onOpenOffersModal,
+  onCompareEverywhere,
   onOpenBulkAutomation,
   onSelectProduct,
 }) {
@@ -197,6 +198,20 @@ function ProductCard({
         </div>
       </div>
 
+      {onCompareEverywhere && (
+        <button
+          type="button"
+          className="card-compare-all-btn"
+          title="The same model on all 10 stores: every storage, colour, price, offer and GST"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onCompareEverywhere(currentProductObj);
+          }}
+        >
+          Compare on all stores
+        </button>
+      )}
       {/* Bank Offers Strip & View Offers Modal Trigger (JioMart Style) */}
       <div className="card-bank-offers-row">
         <div className="card-offer-preview">

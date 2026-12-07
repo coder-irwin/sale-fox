@@ -30,7 +30,7 @@ def main():
     method = sys.argv[4] if len(sys.argv) > 4 else "cod"
     api = f"/api/automation/{store}"
     report = {"store": store, "account": account, "url": url, "payment": method, "events": []}
-    code, body = call("POST", f"{api}/start", {"product_url": url, "product_name": "stress test", "quantity": 1,
+    code, body = call("POST", f"{api}/start", {"product_url": url, "product_name": (sys.argv[5] if len(sys.argv) > 5 else "stress test"), "quantity": 1,
                                                "account": account, "payment_method": method})
     report["start"] = [code, body]
     print("start:", code, body.get("message") or body.get("error"))
@@ -55,9 +55,18 @@ def main():
         if status in ("error", "completed", "cancelled", "idle") and last is not None and time.time() - t0 > 6:
             report["ended_without_pause"] = {"status": status, "error": st.get("error"), "notification": st.get("notification")}
             print("  ENDED:", report["ended_without_pause"])
+            report["page_check"] = read_page(store, account)
+            print("  page:", report["page_check"].get("url", "")[:90], "| GST lines:", report["page_check"].get("gst"))
             return finish(report)
+        if status in ("awaiting_upi_qr", "awaiting_bank") or (status == "awaiting_confirmation" and not st.get("final_pending")):
+            report["payment_boundary"] = {"status": status, "log": (st.get("logs") or [""])[-1][:200], "secs": round(time.time() - t0)}
+            print("  REACHED PAYMENT BOUNDARY:", report["payment_boundary"])
+            break
     else:
         report["timeout"] = True
+    report["page_check"] = read_page(store, account)
+    print("  page:", report["page_check"].get("url", "")[:90])
+    print("  GST lines on the page:", report["page_check"].get("gst"))
     code, body = call("POST", f"{api}/stop")
     report["stop"] = [code, body]
     time.sleep(4)
@@ -65,6 +74,25 @@ def main():
     report["after_stop_status"] = st.get("status")
     print("stop:", code, "->", st.get("status"))
     finish(report)
+
+
+def read_page(store, account):
+    """Attach to the store profile the bot is using and read what a person sees (GST options), plus a screenshot."""
+    import re
+    sys.path.insert(0, str(ROOT / "ecommerce-gateway/sale-fox-backend-main/automation"))
+    try:
+        import chrome_session
+        from selenium import webdriver
+        o = webdriver.ChromeOptions()
+        o.debugger_address = f"127.0.0.1:{chrome_session.debug_port({"reliance": "reliance-digital"}.get(store, store), account)}"
+        d = webdriver.Chrome(options=o)
+        text = d.execute_script("return document.body.innerText") or ""
+        shot = ROOT / "analysis" / "observe_2026-12-07" / f"checkout_{store}_final.png"
+        d.save_screenshot(str(shot))
+        return {"url": d.current_url, "gst": [l.strip()[:150] for l in text.splitlines() if re.search(r"\bGST|GSTIN|tax invoice|business purchase", l, re.I)][:8],
+                "screenshot": shot.name}
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc)[:160]}
 
 
 def finish(report):

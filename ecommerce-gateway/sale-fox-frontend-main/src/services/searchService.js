@@ -222,7 +222,8 @@ export function filterProducts(products = [], query = "", filters = {}) {
       searchKeyword !== "mobiles" &&
       searchKeyword !== "all"
     ) {
-      const isAiQuery = /\b(ai|pulse)\b/i.test(searchKeyword);
+      // (Removed 7 Dec 2026: "ai" / "pulse" searches matched every Galaxy / 5G / Pro / Samsung / Apple product.)
+      const isAiQuery = false;
       if (isAiQuery) {
         // AI queries match AI flagships and smartphones
         const matchesAi =
@@ -436,6 +437,11 @@ export function transformUniversalScrapedItem(item, scraper = {}, index = 0) {
     sourceName: scraper.name || brandName,
     // "related" = the store had no exact match; these are its closest real listings.
     matchType: item._match === "related" ? "related" : "exact",
+    // exact product identity from the backend (product_identity.py): one card per model, compare everywhere
+    modelKey: item._model_key || "",
+    modelName: item._model_name || "",
+    storageGB: item._storage_gb || null,
+    colour: item._colour || null,
     matchQuery: item._match_query || "",
     url: (() => {
       let cleanUrl = item.url || "";

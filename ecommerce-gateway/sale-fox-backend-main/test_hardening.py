@@ -9,6 +9,7 @@ import tests_support  # noqa: F401  (test env: token, rate limit off)
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "scrapers" / "brand_scrapers" / "amazon"))
 sys.path.insert(0, str(HERE / "automation"))
+sys.path.insert(0, str(HERE / "scrapers" / "brand_scrapers" / "samsung"))
 
 import scraper_registry  # noqa: E402
 
@@ -124,3 +125,36 @@ class JioMartMixedLayoutTest(unittest.TestCase):
         text = ("Bank Offers\nReliance SBI Card offer: 5% Cashback up to Rs. 250 On Reliance SBI Card.T&C Apply\n"
                 "Effective Price: ₹ 99,650\n10%*Upto Rs.10K*off on multi-bank CC|Min spend Rs.15K*")
         self.assertEqual(len(pb._jiomart_offers(text)), 2)
+
+
+class GuardCartExemptionTests(unittest.TestCase):
+    def test_only_real_cart_pages_are_exempt(self):
+        import review_guard as rg
+        exempt = ["https://www.flipkart.com/viewcart?exploreMode=true", "https://www.amazon.in/gp/cart/view.html?ref_=nav_cart",
+                  "https://www.croma.com/cart", "https://www.jiomart.com/cart/bag", "https://www.reliancedigital.in/cart"]
+        final = ["https://www.reliancedigital.in/cart/order-review?cart_id=1&buy_now=true",
+                 "https://www.jiomart.com/checkout/cart/payment", "https://www.croma.com/checkout"]
+        self.assertTrue(all(rg.CART_URL_RE.search(u) for u in exempt))
+        self.assertFalse(any(rg.CART_URL_RE.search(u) for u in final))  # Reliance "Pay Now" must pause for approval
+
+
+class AiPulseSearchTests(unittest.TestCase):
+    """'ai pulse 2' used to match every Galaxy / 5G / Pro / Samsung / Apple product (old special case, removed)."""
+
+    def test_only_the_ai_plus_pulse_2_matches(self):
+        from product_query import matches_query
+        q = "ai pulse 2"
+        for title in ("Ai+ Pulse 2 (Blue, 128 GB)", "AI+ Pulse 2, 6.745 inch HD+ Display, 4GB RAM, 64GB Storage",
+                      "AI+ Pulse 2 4G , 6.745 inch HD+ Display, 6GB RAM, 128GB Storage"):
+            self.assertTrue(matches_query(q, title, "", ""), title)
+        for title, brand in (("Samsung Galaxy A08 LTE (Dark Blue, 64 GB, 4 gb memory)", "Samsung"),
+                             ("Apple iPhone 17 (Mist Blue, 256 GB)", "Apple"), ("OPPO A6x 5G Olive Green 6+128GB", "OPPO"),
+                             ("Samsung S24 5G AI Smartphone (Marble Gray, 8GB RAM, 256GB Storage)", "Samsung")):
+            self.assertFalse(matches_query(q, title, brand, ""), title)
+
+    def test_samsung_scraper_does_not_dump_catalogue(self):
+        import samsung_scraper as ss
+        sc = ss.SamsungScraper() if hasattr(ss, "SamsungScraper") else None
+        if sc is None or not hasattr(sc, "matches_exact_model"):
+            self.skipTest("Samsung scraper layout changed")
+        self.assertFalse(sc.matches_exact_model("ai pulse 2", "Samsung Galaxy S26 Ultra 5G (Black, 256 GB)", ""))

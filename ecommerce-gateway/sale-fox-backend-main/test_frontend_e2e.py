@@ -124,6 +124,12 @@ class DashboardE2E(unittest.TestCase):
         box.send_keys(Keys.ENTER)
         self.wait("return [...document.querySelectorAll('.scraper-chip')].filter(c => /\\(/.test(c.innerText)).length >= 10", 40)
 
+    def all_listings(self):
+        """Results open as one card per product; switch to the per-store listing cards."""
+        self.wait("return !!document.querySelector('.mg-toggle')")
+        self.js("[...document.querySelectorAll('.mg-toggle button')].find(b => b.innerText.startsWith('All store listings')).click()")
+        self.wait("return document.querySelectorAll('.product-card').length > 0")
+
     # tests
     def test_01_dashboard_loads_with_session_cookie(self):
         self.home()
@@ -133,6 +139,7 @@ class DashboardE2E(unittest.TestCase):
 
     def test_02_search_all_stores_and_failure_states(self):
         self.search()
+        self.all_listings()
         chips = self.js("return [...document.querySelectorAll('.scraper-chip')].map(c => c.innerText)")
         joined = " | ".join(chips)
         self.assertEqual(len(chips), 10)  # all 10 PRD stores
@@ -146,6 +153,7 @@ class DashboardE2E(unittest.TestCase):
 
     def test_03_platform_selection_filters(self):
         self.search()
+        self.all_listings()
         self.js("[...document.querySelectorAll('.scraper-chip')].find(c => c.innerText.includes('Croma')).click()")
         time.sleep(1.5)
         titles = self.js("return [...document.querySelectorAll('.product-card')].map(c => c.innerText)")
@@ -153,6 +161,7 @@ class DashboardE2E(unittest.TestCase):
 
     def test_04_live_comparison_panel(self):
         self.search()
+        self.all_listings()
         self.js("const b=document.querySelector('.card-view-offers-btn'); b.scrollIntoView({block:'center'}); b.click()")
         self.wait("return document.querySelectorAll('.offers-tab-btn').length > 0")
         self.js("[...document.querySelectorAll('.offers-tab-btn')].find(e => e.textContent.includes('ompar')).click()")
@@ -165,6 +174,7 @@ class DashboardE2E(unittest.TestCase):
         from unified_automation import ENGINES
         eng = ENGINES["flipkart"]
         self.search()
+        self.all_listings()
         with eng.lock:  # the bot is already waiting at the final step when the person opens the window
             saved = dict(eng.state)
             eng.state.update(status="awaiting_confirmation",
@@ -182,6 +192,7 @@ class DashboardE2E(unittest.TestCase):
 
     def test_06_bulk_controls_present(self):
         self.search()
+        self.all_listings()
         self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot (COD)');
                    for (const b of btn){ let c=b; while(c && !(c.innerText||'').includes('₹')) c=c.parentElement;
                      if (c && /flipkart/i.test(c.innerText)) { b.click(); return; } }""")
@@ -216,6 +227,21 @@ class DashboardE2E(unittest.TestCase):
         text = self.js("return document.body.innerText")
         self.assertIn("Alert when", text)
         self.assertIn("No price drops yet", text)
+
+    def test_10_one_card_per_product_and_compare_everywhere(self):
+        self.search()
+        cards = self.js("return [...document.querySelectorAll('.mg-card')].map(c => c.querySelector('.mg-name').innerText)")
+        self.assertEqual(cards.count("vivo T4 Lite"), 1)  # 3 stores' listings -> one product card
+        meta = self.js("return document.querySelector('.mg-card').innerText")
+        self.assertIn("3 stores", meta)
+        self.js("document.querySelector('.mg-compare').click()")
+        self.wait("return !!document.querySelector('.ce-table')", 60)
+        text = self.js("return document.querySelector('.ce-modal').innerText")
+        self.assertIn("vivo T4 Lite", text)
+        rows = self.js("return [...document.querySelectorAll('.ce-table tbody tr')].map(r => r.innerText)")
+        self.assertEqual(len(rows), 10)  # every store has a row, sellers first
+        self.assertTrue(rows[0].startswith("Croma"), rows[0])  # cheapest first (₹10,999)
+        self.assertIn("Lowest", rows[0])
 
     def test_09_api_refuses_without_session(self):
         import urllib.request

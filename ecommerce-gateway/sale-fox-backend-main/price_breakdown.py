@@ -53,6 +53,22 @@ def parse_offer(offer: Dict[str, Any], price: Optional[float]) -> Dict[str, Any]
             else "instant" if "instant discount" in low  # Croma: "Instant discount ... inclusive of cashback"
             else "cashback" if re.search(r"cashback|neucoins", low) else "instant")
     saving = None
+    if offer.get("type") == "EMI offer" or re.search(r"₹\s*[\d,]+(?:\.\d+)?\s*/\s*m\b", text):
+        # an EMI plan: "₹4,958/m" is the instalment, not a saving. Only an explicit "+ ₹2,000 off" cuts the price.
+        extra = re.search(r"₹\s*(\d[\d,]*)", discount) if discount else None
+        saving = float(extra.group(1).replace(",", "")) if extra else None
+        kind = "emi"
+        applicable = saving is not None and price is not None
+        who = " ".join(x for x in (offer.get("bank"), offer.get("card")) if x).strip()
+        return {
+            "eligibility": f"only when paying with {who}" if who else "EMI on eligible cards",
+            "bank": offer.get("bank") or None, "card": offer.get("card") or None, "type": "EMI offer", "kind": kind,
+            "text": text, "saving": saving, "min_order": None, "applicable": bool(applicable),
+            "price_after": round(price - saving, 2) if applicable else None,
+            "note": ("No Cost EMI plus an instant discount" if saving else
+                     "No Cost EMI: interest paid by the bank, not a price cut" if re.search(r"no cost emi", text, re.I) else
+                     "EMI plan (interest may apply), not a price cut"),
+        }
     m = re.search(r"(\d+(?:\.\d+)?)\s*%", discount or text)
     if m and price:
         saving = price * float(m.group(1)) / 100
@@ -120,6 +136,63 @@ return rows;
 """
 
 
+def profile_tab(store_dir: str, engine_key: str, account: int = 1):
+    """A new tab in the store's signed-in profile Chrome (started in the background if closed, restarted if stale).
+    Use with close_profile_tab(); callers hold _browser_lock."""
+    import sys
+    sys.path.insert(0, str(BACKEND_ROOT / "automation"))
+    import chrome_session
+    from selenium import webdriver
+    from unified_automation import ACTIVE_RUN_STATUSES, get_engine
+    port = chrome_session.debug_port(store_dir, account)
+    engine = get_engine(engine_key)
+
+    def launch():
+        if engine.state.get("status") in ACTIVE_RUN_STATUSES:
+            raise RuntimeError(f"The {engine_key} browser is busy with a checkout; try again shortly.")
+        engine.driver = None
+        engine.launch_browser(account)
+
+    if not chrome_session.devtools_alive(port):
+        launch()
+    options = webdriver.ChromeOptions()
+    options.debugger_address = f"127.0.0.1:{port}"
+    try:
+        driver = webdriver.Chrome(options=options)
+    except Exception as exc:  # noqa: BLE001 - stale window (e.g. no open page): restart it once
+        logger.info("%s profile window not reachable (%s); restarting it", engine_key, str(exc)[:80])
+        launch()
+        driver = webdriver.Chrome(options=options)
+    driver.switch_to.new_window("tab")
+    return driver
+
+
+def close_profile_tab(driver) -> None:
+    """Close our tab but never the window's last one (a page-less Chrome refuses the next connection)."""
+    try:
+        if len(driver.window_handles) > 1:
+            driver.close()
+        else:
+            driver.get("about:blank")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _amazon_emi_plans(text: str) -> List[Dict[str, Any]]:
+    """'Amazon Pay ICICI Bank Credit Card / ₹20,999.67 x 3m | No Cost EMI / Total: ₹62,999 | ₹299 processing fee by bank'."""
+    lines = [x.strip() for x in (text or "").split("\n") if x.strip()]
+    plans = []
+    for i, line in enumerate(lines):
+        m = re.match(r"₹\s*([\d,]+(?:\.\d+)?)\s*x\s*(\d+)\s*m\b(.*)", line)
+        if not m or i == 0:
+            continue
+        bank = lines[i - 1]
+        total = lines[i + 1] if i + 1 < len(lines) and lines[i + 1].lower().startswith("total") else ""
+        plans.append({"type": "EMI offer", "bank": bank[:60], "card": "Credit Card (EMI)", "discount": "",
+                      "text": f"{line} · {total}".strip(" ·")})
+    return plans
+
+
 def _amazon_sheet(url: str) -> Optional[List[Dict[str, Any]]]:
     """Per-bank Amazon offers from 'See all offers & discounts' (None if it could not be read)."""
     import sys
@@ -127,15 +200,10 @@ def _amazon_sheet(url: str) -> Optional[List[Dict[str, Any]]]:
     import chrome_session
     from selenium import webdriver
     from selenium.webdriver.common.by import By
-    port = chrome_session.debug_port("amazon", 1)
-    if not chrome_session.devtools_alive(port):
-        return None  # the Amazon profile browser is not open; the page summary is used instead
+    emi_text = ""
     with _browser_lock:
-        options = webdriver.ChromeOptions()
-        options.debugger_address = f"127.0.0.1:{port}"
-        driver = webdriver.Chrome(options=options)
+        driver = profile_tab("amazon", "amazon", 1)
         driver.set_page_load_timeout(40)
-        driver.switch_to.new_window("tab")
         try:
             try:
                 driver.get(url)
@@ -156,11 +224,19 @@ def _amazon_sheet(url: str) -> Optional[List[Dict[str, Any]]]:
                 rows = driver.execute_script(_AMAZON_SHEET_JS)
                 if rows:
                     break
-        finally:
+            # second tab of the sheet: EMI plans (No Cost EMI per card, with the bank's processing fee)
             try:
-                driver.close()
-            except Exception:
-                pass
+                tab = [e for e in driver.find_elements(By.XPATH, "//*[normalize-space(.)='EMI plans']") if e.is_displayed()]
+                if tab:
+                    driver.execute_script("arguments[0].click()", tab[-1])
+                    time.sleep(2)
+                    emi_text = driver.execute_script(
+                        "const s=[...document.querySelectorAll('*')].find(e=>e.childElementCount && /PAYMENT OFFERS/.test(e.innerText||'')"
+                        " && /CASHBACK OFFERS/.test(e.innerText||'') && e.innerText.length<8000); return s ? s.innerText : ''") or ""
+            except Exception:  # noqa: BLE001 - the EMI tab is optional
+                emi_text = ""
+        finally:
+            close_profile_tab(driver)
     if not rows:
         return None
     offers, seen = [], set()
@@ -181,6 +257,7 @@ def _amazon_sheet(url: str) -> Optional[List[Dict[str, Any]]]:
         seen.add(key)
         offers.append({"type": "Cashback" if "cashback" in (row["head"] + detail).lower() else "Bank offer",
                        "bank": bank, "card": None, "discount": row["head"], "text": detail or row["head"]})
+    offers += _amazon_emi_plans(emi_text)
     return offers
 
 
@@ -227,10 +304,7 @@ def _reliance_page(url: str) -> Dict[str, Any]:
             price = driver.execute_script(r"""try{const s=JSON.stringify(window.__INITIAL_STATE__.productDetailsPage.product_meta);
               const m=s.match(/"effective":\{"min":(\d+(?:\.\d+)?)/); return m?Number(m[1]):null}catch(e){return null}""")
         finally:
-            try:
-                driver.close()
-            except Exception:
-                pass
+            close_profile_tab(driver)
     return {"text": text, "sheet": sheet, "price": price}
 
 
@@ -304,10 +378,7 @@ def _profile_page_text(store_dir: str, url: str, ready=("Offer", "offer")) -> st
                     break
             return text
         finally:
-            try:
-                driver.close()
-            except Exception:
-                pass
+            close_profile_tab(driver)
 
 
 def _jiomart_offers(text: str) -> List[Dict[str, Any]]:
@@ -436,6 +507,15 @@ def gst_status(store: str, url: str, page_text: str) -> Dict[str, Any]:
             return hit
         return {"available": None, "how": "Flipkart shows GST invoice only at checkout",
                 "verified": None, "checked_at": None, "can_check": True}
+    if store == "jiomart":
+        return {"available": True, "how": "add your GSTIN in the JioMart cart ('Add GSTIN: claim GST credit up to 18%')",
+                "verified": "seen in the JioMart cart at checkout, 7 Dec 2026", "checked_at": "2026-12-07"}
+    if store == "reliance":
+        return {"available": True, "how": "'Get GST Invoice' on Reliance Digital's order review page",
+                "verified": "seen at Reliance Digital checkout, 7 Dec 2026", "checked_at": "2026-12-07"}
+    if store == "croma":
+        return {"available": None, "how": "Croma asks for GST details at checkout; not confirmed yet (Croma account needs a one-time sign-in)",
+                "verified": None, "checked_at": None}
     return {"available": None, "how": "not read for this store yet", "verified": None, "checked_at": None}
 
 

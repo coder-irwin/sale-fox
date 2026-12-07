@@ -10,6 +10,7 @@ import math
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +86,8 @@ def _read_products(slug: str) -> list[dict[str, Any]]:
             products = json.load(file)
             if not isinstance(products, list):
                 raise ValueError(f"Saved {slug} catalog is not a JSON list.")
-            return products
+            import product_identity  # identity for catalogs saved before 7 Dec (model / storage / colour)
+            return [product_identity.tag(p, slug) if isinstance(p, dict) else p for p in products]
 
     return []
 
@@ -553,6 +555,39 @@ def offers_compare_route():
         results = list(pool.map(one, items))
     import time as _time
     return jsonify({"results": results, "fetched_at": _time.strftime("%Y-%m-%d %H:%M:%S")})
+
+
+@app.post("/api/compare-everywhere")
+def compare_everywhere_route():
+    """One click on any product: the same model on all 10 stores, every storage and colour (compare_everywhere.py)."""
+    import compare_everywhere
+    from product_query import normalize_query
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not str(payload.get("title") or "").strip():
+        return jsonify({"error": "Send {title, store} of the product to compare."}), 400
+    title = str(payload["title"]).strip()[:400]
+    store = str(payload.get("store") or "").strip().lower()
+
+    def run_store(slug: str, query: str) -> dict[str, Any]:
+        # re-use what the dashboard just searched (same words, < 15 min old) so the comparison opens fast
+        with job_lock:
+            job = dict(jobs.get(slug, {}))
+        saved = _data_file(slug, "json")
+        if (job.get("status") == "completed" and normalize_query(job.get("query", "")).lower() == normalize_query(query).lower()
+                and saved.exists() and time.time() - saved.stat().st_mtime < 900):
+            products = _read_products(slug)
+            return {"products": products, "status": job.get("result_status") or result_status(products),
+                    "reason": job.get("result_reason"), "cached": True}
+        try:
+            products = run_scraper(slug, {"query": query, "pages": 1, "min_price": None, "max_price": None,
+                                          "pincode": "110058"}, lambda *_a: None)
+        except Exception as exc:  # noqa: BLE001 - reported per store
+            status = classify_error(exc)
+            return {"products": [], "status": status, "reason": STATUS_TEXT.get(status, str(exc)[:160])}
+        status = result_status(products)
+        return {"products": products, "status": status, "reason": STATUS_TEXT.get(status)}
+
+    return jsonify(compare_everywhere.compare(title, store, run_store, refresh=bool(payload.get("refresh"))))
 
 
 @app.post("/api/offers/gst-check")
