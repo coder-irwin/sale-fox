@@ -1,0 +1,41 @@
+{
+  "_comment": "Proposed COD orders (prices from live search on 6 Dec, final total incl. fees is shown on the store's last page). No auto_approve_max_total: every order waits for approval on the dashboard. Account 1 = 9000000045 on Flipkart/Croma/JioMart; Amazon needs a manual login first; Reliance Digital blocks automation.",
+  "orders": [
+    {
+      "store": "flipkart",
+      "account": 1,
+      "product_name": "boAt Airdopes 141 Elite ANC",
+      "product_url": "https://www.flipkart.com/boat-airdopes-141-elite-anc-bluetooth/p/itm57a610aa46ca6?pid=ACCHRHM38PWYCGAD",
+      "quantity": 1,
+      "payment_method": "cod",
+      "note": "₹1,653 total with COD fee on 6 Dec (verified)"
+    },
+    {
+      "store": "amazon",
+      "account": 1,
+      "product_name": "boAt Airdopes 141",
+      "product_url": "https://www.amazon.in/dp/B0H7X1FQ39",
+      "quantity": 1,
+      "payment_method": "cod",
+      "note": "₹899 listed; needs Amazon login"
+    },
+    {
+      "store": "jiomart",
+      "account": 1,
+      "product_name": "boAt Airdopes Joy",
+      "product_url": "https://www.jiomart.com/product/boat-airdopes-joy-in-ear-headphone-tws-earbuds-with-35-hours-playback13mm-drivers-enx-tech-asap-charge-beast-mode-jet-black-mht7xk-17428874",
+      "quantity": 1,
+      "payment_method": "cod",
+      "note": "₹799 listed; OTP to 9000000045"
+    },
+    {
+      "store": "croma",
+      "account": 1,
+      "product_name": "boAt Airdopes 91",
+      "product_url": "https://www.croma.com/boat-airdopes-91-tws-earbuds-with-environmental-noise-cancellation-ipx5-water-resistant-asap-charge-starry-blue-/p/307293",
+      "quantity": 1,
+      "payment_method": "cod",
+      "note": "₹574 listed; OTP to 9000000045"
+    }
+  ]
+}

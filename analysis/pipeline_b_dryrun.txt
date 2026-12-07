@@ -1,0 +1,72 @@
+== Config / status (Flipkart)
+config keys: ['accounts', 'brand', 'cards', 'payment_methods', 'profiles', 'status']
+payment methods: ['cod', 'upi', 'cards'] | accounts: ['sd***@rediffmail.com', 'jk***@rediffmail.com', 'gv***@rediffmail.com', 'rg***@rediffmail.com', 'kh***@rediffmail.com']
+status                                                     -> 200 {"account": 1, "current_step": 0, "current_url": "https://www.flipkart.com/", "error": null, "logs": [], "notification": null, "otp_required": false, 
+
+== Validation (stage 1) — each request has one problem
+no JSON body                                               -> 400 {"error": "The request body must be a JSON object."}
+missing product_name                                       -> 400 {"error": "product_name is required and must be at most 250 characters."}
+account 7                                                  -> 400 {"error": "account must be an integer from 1 to 5."}
+URL from another store                                     -> 400 {"error": "product_url must belong to Flipkart."}
+javascript: URL                                            -> 400 {"error": "product_url must belong to Flipkart."}
+netbanking on Flipkart                                     -> 400 {"error": "'netbanking' payment is not available for Flipkart."}
+UPI without UPI ID                                         -> 400 {"error": "A valid UPI ID is required for UPI payment."}
+card with no cards configured                              -> 400 {"error": "No payment card is configured. Import a card through the local UI or set AUTOMATION_CARDS_FILE."}
+[Flipkart] [10:45:50] [INFO] Profile 1: login ID sd***@rediffmail.com, GST 22AAAAA0000A1Z0.
+invalid GSTIN                                              -> 202 {"account": 1, "brand": "Flipkart", "status": "started"}
+quantity 5 without confirmation                            -> 400 {"error": "Confirm automated order submission before bulk checkout."}
+quantity 11 (over max)                                     -> 400 {"error": "quantity must be from 1 to 10."}
+quantity '2.5'                                             -> 400 {"error": "quantity and card_index must be integers."}
+threads started so far: 1
+
+== A VALID request (stage 2-3: reserve engine + pick pipeline) — recorded, NOT run
+valid COD, profile 2, valid GST                            -> 409 {"error": "An automation run is already active for this store."}
+  would run: run_flipkart_pipeline | args: ['<engine Flipkart>', 1, 'vivo T4 Lite 5G', 'https://www.flipkart.com/vivo-t4-lite/p/itm123', 0, 'cod', '', 1, '']
+status after reserve                                       -> 200 {"account": 1, "current_step": 0, "current_url": "https://www.flipkart.com/", "error": null, "logs": ["[10:45:50] [INFO] Profile 1: login ID sdfsgesg@
+second start while reserved (409 expected)                 -> 409 {"error": "An automation run is already active for this store."}
+[Flipkart] [10:45:50] [STOP] Automation stop requested.
+stop                                                       -> 200 {"status": "stopped"}
+status after stop                                          -> 200 {"account": 1, "current_step": 0, "current_url": "https://www.flipkart.com/", "error": null, "logs": ["[10:45:50] [INFO] Profile 1: login ID sdfsgesg@
+
+== Bulk (PRD 3.3)
+Traceback (most recent call last):
+  File "<stdin>", line 60, in <module>
+TypeError: plan_orders() missing 1 required positional argument: 'accounts'
+
+== Re-run after GSTIN checksum fix
+invalid GSTIN check char 22AAAAA0000A1Z0                   -> 400 {"error": "'22AAAAA0000A1Z0' is not a valid 15-character GSTIN."}
+[Flipkart] [10:46:33] [INFO] Profile 2: login ID jk***@rediffmail.com, GST 27AAPFU0939F1ZV.
+valid GSTIN 27AAPFU0939F1ZV, profile 2 (recorded only)     -> 202 {"account": 2, "brand": "Flipkart", "status": "started"}
+  would run: run_flipkart_pipeline ['<engine Flipkart>', 2, 'vivo T4 Lite 5G', 'https://www.flipkart.com/vivo-t4-lite/p/itm123', 0, 'cod', '', 1, '']
+  engine status: starting | logs: [10:46:33] [INFO] Profile 2: login ID jk***@rediffmail.com, GST 27AAPFU0939F1ZV.
+second start while reserved                                -> 409 {"error": "An automation run is already active for this store."}
+[Flipkart] [10:46:33] [STOP] Automation stop requested.
+stop                                                       -> 200 {"status": "stopped"}
+  engine status after stop: cancelled
+
+== Bulk (PRD 3.3)
+plan 100 units, 10/order, profiles [1, 2, 3, 4, 5] -> 10 orders; first 4: [{'index': 1, 'account': 1, 'quantity': 10}, {'index': 2, 'account': 2, 'quantity': 10}, {'index': 3, 'account': 3, 'quantity': 10}, {'index': 4, 'account': 4, 'quantity': 10}]; last: {'index': 10, 'account': 5, 'quantity': 10}
+plan 25 units, 10/order, profiles [1, 2] -> 3 orders; first 4: [{'index': 1, 'account': 1, 'quantity': 10}, {'index': 2, 'account': 2, 'quantity': 10}, {'index': 3, 'account': 1, 'quantity': 5}]; last: {'index': 3, 'account': 1, 'quantity': 5}
+plan 7 units, 3/order, profiles [4] -> 3 orders; first 4: [{'index': 1, 'account': 4, 'quantity': 3}, {'index': 2, 'account': 4, 'quantity': 3}, {'index': 3, 'account': 4, 'quantity': 1}]; last: {'index': 3, 'account': 4, 'quantity': 1}
+bulk, no confirmations                                     -> 400 {"error": "total_units must be a whole number from 1 to 500."}
+bulk, tick only                                            -> 400 {"error": "total_units must be a whole number from 1 to 500."}
+bulk, tick + wrong typed total                             -> 400 {"error": "total_units must be a whole number from 1 to 500."}
+bulk, tick + typed total (recorded only)                   -> 400 {"error": "total_units must be a whole number from 1 to 500."}
+bulk status                                                -> 200 {"status": "idle"}
+bulk stop                                                  -> 409 {"error": "No bulk purchase is running for this store."}
+
+Real threads started: 0. Order-log rows: 0
+
+== Bulk endpoint (correct field names)
+no confirmations                                     -> 400 {"error": "Tick 'I confirm real orders will be placed' to start a bulk purchase."}
+tick only                                            -> 400 {"error": "Type the total units (25) to confirm the bulk purchase."}
+tick + wrong typed total                             -> 400 {"error": "Type the total units (25) to confirm the bulk purchase."}
+profiles [1,1] (duplicate)                           -> 400 {"error": "accounts must be a list of different profile numbers from 1 to 5."}
+501 units                                            -> 400 {"error": "total_units must be a whole number from 1 to 500."}
+[Flipkart] [10:46:48] [START] Bulk purchase B-4ea1df: 25 units as 3 orders (max 10/order, profiles [1, 2]).
+valid (recorded only, not run)                       -> 202 {"accounts": [1, 2], "current": null, "finished_at": null, "id": "B-4ea1df", "message": "Starting\u2026", "orders_done": 0, "orders_planned": 3, "pause_seconds": 5.0, "pa
+  would run: run_batch | orders: [(1, 1, 10), (2, 2, 10), (3, 1, 5)]
+bulk status                                          -> 200 {"accounts": [1, 2], "current": null, "finished_at": null, "id": "B-4ea1df", "message": "Starting\u2026", "orders_done": 0, "orders_planned": 3, "pause_seconds": 5.0, "pa
+single /start while batch reserved                   -> 409 {"error": "A bulk purchase is running for this store. Stop it first."}
+bulk stop                                            -> 200 {"accounts": [1, 2], "current": null, "finished_at": null, "id": "B-4ea1df", "message": "Stop requested.", "orders_done": 0, "orders_planned": 3, "pause_seconds": 5.0, "p
+Real threads started: 0. Order-log rows: 0

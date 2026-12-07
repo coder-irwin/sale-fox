@@ -1,0 +1,40 @@
+# --- secrets & personal data (never commit) ---
+creds.txt
+**/creds.txt
+.env
+**/.env
+**/accounts.json
+**/api_token
+tools/mail.env
+tools/order_plan.json
+**/*cards*.csv
+# --- runtime data, logs, real checkout screenshots (contain personal data) ---
+/logs/
+/screenshots/
+/backups/
+**/data/backups/
+**/data/orders/
+**/data/price_watch/
+**/data/store_health/
+**/data/gst_checks.json
+**/*.sqlite3*
+**/reliance_profiles/
+**/logs/
+**/screenshots/
+# --- environments, builds, caches ---
+/.venv/
+**/.venv/
+/.playwright-browsers/
+**/node_modules/
+**/dist/
+**/__pycache__/
+*.pyc
+.DS_Store
+# --- old copies / archives kept locally ---
+/ecommerce-gateway.zip
+/repo-ecommerce-gateway/
+/scrapers/
+/test_app.py
+
+# sanitized GitHub mirror (tools/publish_github.py)
+/.publish/

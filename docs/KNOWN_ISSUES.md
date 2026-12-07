@@ -1,0 +1,19 @@
+# Known issues and limits (7 Dec 2026)
+
+| # | Area | Issue | Impact | Workaround / plan |
+|---|---|---|---|---|
+| 1 | Reliance Digital | plain HTTP is blocked (403); search uses the browser profile fallback | slower search (browser) | keep the Reliance profile signed in |
+| 2 | Amazon | no UPI option was offered for the tested account / order | UPI unavailable there | use COD / Net Banking; re-check other items |
+| 3 | Flipkart Minutes | some items are "Minutes" (quick-commerce) and ask "Set Location" | checkout stops with a clear reason | choose the normal listing |
+| 4 | Croma checkout | code exists but is disabled by default | no Croma ordering | enable after a supervised live test |
+| 5 | JioMart / Reliance / Samsung checkout | built and dry-run tested; not live-verified end to end | unknown failures possible | supervised live run per store |
+| 6 | Official stores (Apple, vivo, OPPO, Mi) | compare only (no ordering, no bank offers) | listed price only | PRD phase 2 |
+| 7 | Mi | one "from" price per model | variant prices on the product page | read variant prices |
+| 8 | Price alerts | channels: dashboard + email (SMTP needed); no WhatsApp / SMS | – | WhatsApp Business API needs an account |
+| 9 | Order amounts | unit price / total recorded only for orders placed after 7 Dec (older rows "—") | – | not back-filled on purpose |
+| 10 | Store Health page | reasons use older wording than the search status model | cosmetic | reuse `STATUS_TEXT` |
+| 11 | Frontend | 9 lint warnings (5 unused variables, 2 setState-in-effect, 1 hook dependency; `SamsungBulkBotModal.jsx`, `ProductCard.jsx`, `searchService.js`) | none observed; lint passes (warnings only) | clean up after the demo |
+| 12 | Concurrency | one checkout per store at a time; bulk runs sequentially | throughput | by design (ADR-006) |
+| 13 | Docker | no checkout / tracking in the container | – | run on the host (DEPLOYMENT_GUIDE) |
+| 14 | Pending owner inputs | client delivery address & numbers, Client Co B GST mapping, Flipkart ID 4 PIN, Amazon Business, SMTP | features using them wait | owner to provide |
+| 15 | Real orders | the Amazon F07 replacement order (₹12,339) is **not placed**: it needs the owner's explicit yes | – | owner decision |

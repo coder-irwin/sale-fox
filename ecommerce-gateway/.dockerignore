@@ -1,0 +1,21 @@
+# secrets / personal data
+creds.txt
+**/.env
+**/accounts.json
+**/api_token
+**/mail.env
+**/*cards*.csv
+**/dummy_cards.json
+**/reliance_profiles
+# local state
+**/data
+**/logs
+**/screenshots
+**/*.sqlite3*
+**/__pycache__
+**/.venv
+**/backups
+# frontend build inputs only
+**/node_modules
+**/dist
+**/.git

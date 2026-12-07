@@ -1,0 +1,4 @@
+[
+  {"label": "Dummy Visa (test only)", "name": "TEST CARDHOLDER", "number": "4111 1111 1111 1111", "expiry": "12/30", "cvv": "123", "test": true},
+  {"label": "Dummy Mastercard (test only)", "name": "TEST CARDHOLDER", "number": "5555 5555 5555 4444", "expiry": "11/29", "cvv": "321", "test": true}
+]

@@ -1,0 +1,20 @@
+import time, re, urllib.request
+Q = "Acer Nitro ED340CUR J0 34-inch UWQHD Curved Gaming Monitor"
+st = lambda: {b["id"]: b["status"] for b in json.load(urllib.request.urlopen("http://127.0.0.1:5077/api/brands"))}
+while "running" in st().values(): time.sleep(2)
+page.fill("input.big-search-input-field", Q); page.click("button.big-search-submit-btn")
+t = time.time(); time.sleep(4)
+while "running" in st().values() and time.time() - t < 180: time.sleep(3)
+time.sleep(5)
+titles = lambda: page.evaluate("() => [...document.querySelectorAll('.product-info h3')].map(h => h.innerText.trim())")
+print("A) search results:", len(titles()), [x[:55] for x in titles()[:6]])
+print("   pills:", [p.replace("\n", " ") for p in page.locator("button.store-tab-pill").all_inner_texts()])
+page.click("button.store-tab-pill:has-text('Amazon')"); time.sleep(1.5)
+print("B) Amazon pill:", len(titles()), [x[:55] for x in titles()[:8]])
+shot("22_amazon_pill_after_monitor")
+page.click("button.store-tab-pill:has-text('JioMart')"); time.sleep(1.5)
+print("C) JioMart pill:", len(titles()), [x[:55] for x in titles()[:8]])
+page.click("button.sidebar-link:has-text('All Products')"); time.sleep(1.5)
+page.locator("input.big-search-input-field").fill(""); page.locator("input.navbar-search").fill(""); time.sleep(1)
+print("D) All Products grid:", len(titles()), [x[:55] for x in titles()[:8]])
+shot("23_all_products_after_monitor")

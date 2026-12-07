@@ -1,0 +1,10 @@
+<!doctype html><html><body>
+<h3>Payment (local test page)</h3>
+<form id="f" onsubmit="document.getElementById('log').innerText += 'SUBMITTED;'; return false;">
+  <input autocomplete="cc-number" placeholder="Card Number">
+  <input autocomplete="cc-name" placeholder="Name on card">
+  <input autocomplete="cc-exp" placeholder="MM/YY">
+  <input autocomplete="cc-csc" placeholder="CVV">
+  <button type="submit">Pay ₹799</button>
+</form><div id="log"></div>
+</body></html>

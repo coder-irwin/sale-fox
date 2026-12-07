@@ -1,0 +1,25 @@
+.lpc { margin-top: 12px; }
+.lpc-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.lpc-sub { display: block; font-size: 12px; opacity: 0.7; margin-top: 2px; }
+.lpc-btn { border: 1px solid #2874f0; background: #fff; color: #2874f0; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.lpc-btn:disabled { opacity: 0.6; cursor: default; }
+.lpc-btn.small { padding: 3px 8px; font-size: 12px; }
+.lpc-btn.order { background: #ffc200; border-color: #ffc200; color: #111; font-weight: 600; }
+.lpc-link { display: block; margin-top: 4px; background: none; border: 0; padding: 0; color: #2874f0; font-size: 12px; cursor: pointer; }
+.lpc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lpc-table th { text-align: left; font-size: 12px; opacity: 0.7; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
+.lpc-table td { padding: 8px; border-bottom: 1px solid #f1f1f1; vertical-align: top; }
+.lpc-store { font-weight: 600; white-space: nowrap; }
+.lpc-title { font-size: 11px; opacity: 0.65; max-width: 220px; margin-top: 2px; }
+.lpc-small { font-size: 11px; opacity: 0.75; margin-top: 2px; }
+.lpc-low { background: #ecfdf3; }
+.lpc-low strong, .lpc-low { color: #047857; }
+.lpc-ok { color: #047857; font-weight: 600; }
+.lpc-no { color: #b91c1c; font-weight: 600; }
+.lpc-error { color: #b91c1c; font-size: 13px; }
+.lpc-note { font-size: 11px; opacity: 0.7; margin-top: 8px; }
+.lpc-offers-row > td { background: #fafafa; }
+.lpc-offers { width: 100%; border-collapse: collapse; font-size: 12px; }
+.lpc-offers th { text-align: left; opacity: 0.7; padding: 4px 6px; }
+.lpc-offers td { padding: 4px 6px; border-top: 1px solid #eee; vertical-align: top; }
+.lpc-na { opacity: 0.55; }

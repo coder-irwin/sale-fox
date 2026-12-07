@@ -1,0 +1,28 @@
+# --- secrets & credentials (never commit) ---
+creds.txt
+*.env
+.env
+!.env.example
+**/accounts.json
+**/api_token
+**/mail.env
+# card CSV imports (real card data must never be stored; dummy_cards.json = public test numbers only)
+**/demo_virtual_cards.csv
+**/*cards*.csv
+# --- personal / order data ---
+**/data/orders/
+**/data/gst_checks.json
+**/data/price_watch/
+**/data/store_health/
+**/*.sqlite3*
+**/data/*.db
+# --- runtime / logs / evidence drafts with PII ---
+**/logs/
+**/*.log
+**/screenshots/
+**/__pycache__/
+**/.venv/
+**/node_modules/
+**/dist/
+**/reliance_profiles/
+.DS_Store

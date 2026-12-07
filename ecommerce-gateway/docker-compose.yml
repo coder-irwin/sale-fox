@@ -1,0 +1,30 @@
+# Local deployment of the API + dashboard. Published on 127.0.0.1 only.
+# Start:  docker compose up -d --build      Token: docker compose exec salefox cat /home/salefox/.sale-fox/api_token
+services:
+  salefox:
+    build: .
+    image: salefox:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SALEFOX_REQUIRE_LOGIN: ${SALEFOX_REQUIRE_LOGIN:-1}   # dashboard asks for the token at /login
+      SALEFOX_RATE_LIMIT: ${SALEFOX_RATE_LIMIT:-1}
+      # a host port other than 5077 must also be listed here, e.g. 127.0.0.1:5177,localhost:5177
+      SALEFOX_ALLOWED_HOSTS: ${SALEFOX_ALLOWED_HOSTS:-}
+    ports:
+      - "127.0.0.1:${SALEFOX_HOST_PORT:-5077}:5077"
+    volumes:
+      - salefox-data:/data
+      - salefox-secrets:/home/salefox/.sale-fox
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+volumes:
+  salefox-data:
+  salefox-secrets:

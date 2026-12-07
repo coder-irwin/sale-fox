@@ -1,0 +1,616 @@
+from __future__ import annotations
+
+import csv
+import io
+import json
+import logging
+import math
+import os
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+from flask import Flask, jsonify, request, send_file, send_from_directory
+import security
+
+from scraper_registry import SCRAPERS, STATUS_TEXT, classify_error, result_status, run_scraper
+
+
+ROOT_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = Path(
+    os.environ.get("FRONTEND_DIR", str(ROOT_DIR.parent / "sale-fox-frontend"))
+).resolve()
+DATA_DIR = ROOT_DIR / "data"
+DIST_DIR = Path(
+    os.environ.get("FRONTEND_DIST_DIR", str(FRONTEND_DIR / "dist"))
+).resolve()
+AUTOMATION_BACKEND_DIR = ROOT_DIR / "automation"
+if str(AUTOMATION_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(AUTOMATION_BACKEND_DIR))
+
+from payment_systems import PAYMENT_METHODS_BY_PLATFORM
+from unified_automation import ENGINES, attach_flask_automation_routes
+from order_log import export_csv_text, read_orders
+import price_watch
+
+PRICE_WATCH_INTERVAL_MIN = float(os.environ.get("PRICE_WATCH_INTERVAL_MIN", "30"))
+STORE_HEALTH_INTERVAL_HOURS = float(os.environ.get("STORE_HEALTH_INTERVAL_HOURS", "6"))
+ORDER_TRACKING_INTERVAL_HOURS = float(os.environ.get("ORDER_TRACKING_INTERVAL_HOURS", "3"))
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+logging.basicConfig(level=logging.INFO)
+app = Flask(__name__, static_folder=None)
+security.install(app)  # token/cookie auth, Host + Origin checks, CORS allowlist, rate limits
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+logger = logging.getLogger("unified-scraper")
+
+for automation_store in PAYMENT_METHODS_BY_PLATFORM:
+    if automation_store not in ENGINES:
+        raise RuntimeError(f"No automation engine is registered for {automation_store}.")
+    attach_flask_automation_routes(
+        app,
+        automation_store,
+        url_prefix=f"/api/automation/{automation_store}",
+    )
+
+jobs: dict[str, dict[str, Any]] = {
+    slug: {
+        "status": "idle",
+        "progress": 0,
+        "message": "Ready",
+        "query": "",
+        "logs": [],
+        "error": None,
+    }
+    for slug in SCRAPERS
+}
+job_lock = threading.RLock()
+
+
+def _data_file(slug: str, suffix: str) -> Path:
+    return DATA_DIR / slug / f"{slug}_products.{suffix}"
+
+
+def _read_products(slug: str) -> list[dict[str, Any]]:
+    saved_file = _data_file(slug, "json")
+    if saved_file.exists():
+        with saved_file.open(encoding="utf-8") as file:
+            products = json.load(file)
+            if not isinstance(products, list):
+                raise ValueError(f"Saved {slug} catalog is not a JSON list.")
+            return products
+
+    return []
+
+
+def _save_products(slug: str, products: list[dict[str, Any]]) -> None:
+    output_dir = DATA_DIR / slug
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_file = _data_file(slug, "json")
+    csv_file = _data_file(slug, "csv")
+    json_temp = json_file.with_suffix(".json.tmp")
+    csv_temp = csv_file.with_suffix(".csv.tmp")
+
+    with json_temp.open("w", encoding="utf-8") as file:
+        json.dump(products, file, ensure_ascii=False, indent=2)
+    json_temp.replace(json_file)
+
+    columns = list(dict.fromkeys(key for product in products for key in product))
+    with csv_temp.open("w", encoding="utf-8", newline="") as file:
+        if columns:
+            writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            for product in products:
+                writer.writerow({
+                    key: json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
+                    for key, value in product.items()
+                })
+    csv_temp.replace(csv_file)
+
+
+def _record_progress(slug: str, progress: int, message: str) -> None:
+    with job_lock:
+        job = jobs[slug]
+        job["progress"] = max(0, min(100, int(progress)))
+        job["message"] = str(message)
+        job["logs"].append(str(message))
+        job["logs"] = job["logs"][-100:]
+
+
+def _run_job(slug: str, payload: dict[str, Any]) -> None:
+    try:
+        _record_progress(slug, 10, f"Starting {SCRAPERS[slug]['name']} scraper")
+        products = run_scraper(
+            slug,
+            payload,
+            progress_callback=lambda progress, message: _record_progress(slug, progress, message),
+        )
+        _save_products(slug, products)
+        outcome = result_status(products)
+        with job_lock:
+            jobs[slug].update({
+                "status": "completed",
+                "progress": 100,
+                "message": f"Finished: {len(products)} products" if products else f"{SCRAPERS[slug]['name']}: {STATUS_TEXT[outcome]}",
+                "error": None,
+                "count": len(products),
+                "result_status": outcome,
+                "result_reason": STATUS_TEXT[outcome],
+                "checked_at": _now(),
+            })
+    except Exception as exc:
+        logger.exception("Scrape failed for %s", slug)
+        outcome = classify_error(exc)
+        with job_lock:
+            jobs[slug].update({
+                "status": "error",
+                "progress": 100,
+                "message": f"{STATUS_TEXT[outcome]}: {str(exc)[:200]}",
+                "error": str(exc)[:300],
+                "result_status": outcome,
+                "result_reason": STATUS_TEXT[outcome],
+                "checked_at": _now(),
+            })
+
+
+def _now() -> str:
+    from datetime import datetime
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _valid_number(value: Any, field: str) -> float | None:
+    if value in (None, ""):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field} must be a number.") from exc
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(f"{field} must be a finite, non-negative number.")
+    return number
+
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "healthy", "service": "Unified Scraper API"})
+
+
+@app.get("/api/brands")
+def list_brands():
+    return jsonify([
+        {
+            "id": slug,
+            "name": config["name"],
+            "description": config["description"],
+            "status": jobs[slug]["status"],
+            "payment_automation": slug in PAYMENT_METHODS_BY_PLATFORM,
+        }
+        for slug, config in SCRAPERS.items()
+    ])
+
+
+@app.get("/api/payment-systems")
+def list_payment_systems():
+    return jsonify({
+        "stores": [
+            {
+                "id": slug,
+                "name": SCRAPERS[slug]["name"],
+                "methods": PAYMENT_METHODS_BY_PLATFORM[slug],
+            }
+            for slug in PAYMENT_METHODS_BY_PLATFORM
+        ]
+    })
+
+
+@app.get("/api/products")
+def all_products():
+    products = []
+    for slug in SCRAPERS:
+        for index, product in enumerate(_read_products(slug)):
+            products.append({**product, "_source_brand": slug, "_source_id": f"{slug}-{index}"})
+    return jsonify({"count": len(products), "products": products})
+
+
+@app.get("/api/brands/<slug>/status")
+def get_status(slug: str):
+    if slug not in SCRAPERS:
+        return jsonify({"error": f"Unknown scraper: {slug}"}), 404
+    with job_lock:
+        status = dict(jobs[slug])
+    status["count"] = len(_read_products(slug))
+    return jsonify(status)
+
+
+@app.post("/api/brands/<slug>/scrape")
+def start_scrape(slug: str):
+    if slug not in SCRAPERS:
+        return jsonify({"error": f"Unknown scraper: {slug}"}), 404
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    query = str(payload.get("query", "")).strip()
+    if not query:
+        return jsonify({"error": "A search query is required."}), 400
+
+    try:
+        pages = int(payload.get("pages", 1))
+        if not 1 <= pages <= 10:
+            raise ValueError("pages must be between 1 and 10.")
+        min_price = _valid_number(payload.get("min_price"), "min_price")
+        max_price = _valid_number(payload.get("max_price"), "max_price")
+        if min_price is not None and max_price is not None and min_price > max_price:
+            raise ValueError("min_price cannot exceed max_price.")
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    payload.update({
+        "query": query,
+        "pages": pages,
+        "min_price": min_price,
+        "max_price": max_price,
+        "pincode": str(payload.get("pincode", "110058")).strip() or "110058",
+    })
+
+    with job_lock:
+        if jobs[slug]["status"] == "running":
+            return jsonify({"error": "A scrape is already running for this store."}), 409
+        jobs[slug].update({
+            "status": "running",
+            "progress": 0,
+            "message": "Queued",
+            "query": query,
+            "logs": [],
+            "error": None,
+        })
+
+    threading.Thread(target=_run_job, args=(slug, payload), daemon=True).start()
+    return jsonify({"status": "started", "message": f"{SCRAPERS[slug]['name']} scrape started."}), 202
+
+
+@app.get("/api/brands/<slug>/products")
+def brand_products(slug: str):
+    if slug not in SCRAPERS:
+        return jsonify({"error": f"Unknown scraper: {slug}"}), 404
+    products = _read_products(slug)
+    return jsonify({"count": len(products), "products": products})
+
+
+@app.get("/api/brands/<slug>/export/<format>")
+def export_brand(slug: str, format: str):
+    if slug not in SCRAPERS:
+        return jsonify({"error": f"Unknown scraper: {slug}"}), 404
+    if format not in {"json", "csv"}:
+        return jsonify({"error": "Export format must be json or csv."}), 404
+    products = _read_products(slug)
+    if not products:
+        return jsonify({"error": "No products are available to export."}), 404
+    _save_products(slug, products)
+    export_file = _data_file(slug, format)
+    mime_type = "application/json" if format == "json" else "text/csv"
+    return send_file(export_file, mimetype=mime_type, as_attachment=True)
+
+
+@app.get("/api/export/<format>")
+def export_all(format: str):
+    if format not in {"json", "csv"}:
+        return jsonify({"error": "Export format must be json or csv."}), 404
+    products = [
+        {**product, "_source_brand": slug}
+        for slug in SCRAPERS
+        for product in _read_products(slug)
+    ]
+    if not products:
+        return jsonify({"error": "No products are available to export."}), 404
+    if format == "json":
+        payload = json.dumps(products, ensure_ascii=False, indent=2)
+        return send_file(
+            io.BytesIO(payload.encode("utf-8")),
+            mimetype="application/json",
+            as_attachment=True,
+            download_name="all_products.json",
+        )
+
+    columns = list(dict.fromkeys(key for product in products for key in product))
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore")
+    writer.writeheader()
+    for product in products:
+        writer.writerow({
+            key: json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
+            for key, value in product.items()
+        })
+    return send_file(
+        io.BytesIO(output.getvalue().encode("utf-8")),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="all_products.csv",
+    )
+
+
+@app.get("/api/orders")
+def list_orders():
+    import order_tracking
+    from order_log import masked, read_orders_full
+    reveal = request.args.get("reveal") == "1"
+    orders = read_orders_full()
+    if reveal:
+        import db
+        db.audit("orders_reveal_pii", "orders", f"{len(orders)} rows")
+    else:
+        orders = [masked(row) for row in orders]  # personal data masked in the summary view
+    tracking = order_tracking.load()
+    import order_cancel
+    cancel_jobs = order_cancel.jobs()
+    for row in orders:  # live status from the store's My Orders page (order_tracking.py)
+        t = tracking.get(row.get("order_id") or "", {})
+        row["tracking_stage"] = t.get("stage", "")
+        row["tracking_detail"] = t.get("detail", "")
+        row["tracking_checked_at"] = t.get("checked_at", "")
+        row["cancel_state"] = cancel_jobs.get(row.get("order_id") or "", {})
+    return jsonify({"count": len(orders), "orders": orders, "tracking_running": order_tracking.is_running(),
+                    "masked": not reveal})
+
+
+@app.get("/api/orders/<int:row_id>/events")
+def order_event_history(row_id: int):
+    from order_log import order_events
+    return jsonify({"row_id": row_id, "events": order_events(row_id)})
+
+
+@app.post("/api/orders/tracking/refresh")
+def refresh_order_tracking():
+    import order_tracking
+    if order_tracking.is_running():
+        return jsonify({"status": "busy", "message": "Order tracking is already running."}), 409
+    threading.Thread(target=order_tracking.refresh, daemon=True).start()
+    return jsonify({"status": "started"}), 202
+
+
+@app.post("/api/orders/cancel")
+def cancel_order_route():
+    import order_cancel
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or payload.get("confirm") is not True:
+        return jsonify({"error": "Send confirm: true to cancel an order on the store."}), 400
+    rows = [r for r in read_orders() if r.get("recorded_at") == payload.get("recorded_at") and r.get("store") == payload.get("store")]
+    if len(rows) != 1:
+        return jsonify({"error": "Order row not found."}), 404
+    try:
+        return jsonify(order_cancel.start(rows[0])), 202
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+
+@app.post("/api/orders/update")
+def update_order_route():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    from order_log import update_order
+    changes = {k: payload[k] for k in ("order_id", "status", "status_title", "details") if k in payload}
+    try:
+        row = update_order(str(payload.get("recorded_at", "")), str(payload.get("store", "")), changes)
+    except KeyError as exc:
+        return jsonify({"error": str(exc).strip("\"")}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(row)
+
+
+@app.get("/api/orders/export.csv")
+def export_orders():
+    return send_file(
+        io.BytesIO(export_csv_text().encode("utf-8-sig")),  # BOM so Excel shows ₹ and names correctly
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="orders.csv",
+    )
+
+
+@app.get("/api/price-watch")
+def list_price_watches():
+    return jsonify({
+        "watches": price_watch.list_watches(),
+        "checking": price_watch.is_checking(),
+        "interval_minutes": PRICE_WATCH_INTERVAL_MIN,
+    })
+
+
+@app.post("/api/price-watch")
+def add_price_watch():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    try:
+        watch = price_watch.add_watch(
+            store=payload.get("store"),
+            product_url=payload.get("product_url"),
+            title=payload.get("title"),
+            price=payload.get("price"),
+            query=payload.get("query", ""),
+            target_price=payload.get("target_price"),
+            min_drop_amount=payload.get("min_drop_amount"),
+            min_drop_percent=payload.get("min_drop_percent"),
+        )
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(watch), 201
+
+
+@app.patch("/api/price-watch/<watch_id>")
+def update_price_watch(watch_id: str):
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    try:
+        watch = price_watch.update_watch(watch_id, payload.get("target_price"), payload.get("min_drop_amount"),
+                                         payload.get("min_drop_percent"))
+    except KeyError:
+        return jsonify({"error": "Watch not found."}), 404
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(watch)
+
+
+@app.delete("/api/price-watch/<watch_id>")
+def delete_price_watch(watch_id: str):
+    if not price_watch.remove_watch(watch_id):
+        return jsonify({"error": "Watch not found."}), 404
+    return jsonify({"status": "removed"})
+
+
+@app.post("/api/price-watch/check")
+def check_price_watches():
+    payload = request.get_json(silent=True) or {}
+    if price_watch.is_checking():
+        return jsonify({"status": "busy", "message": "A price check is already running."}), 409
+    only_id = payload.get("id") if isinstance(payload, dict) else None
+    threading.Thread(target=price_watch.check_all, kwargs={"only_id": only_id}, daemon=True).start()
+    return jsonify({"status": "started"}), 202
+
+
+@app.get("/api/price-alerts")
+def list_price_alerts():
+    alerts = price_watch.list_alerts()
+    return jsonify({"alerts": alerts, "unread": sum(1 for a in alerts if not a.get("read"))})
+
+
+@app.post("/api/price-alerts/read")
+def read_price_alerts():
+    return jsonify({"marked_read": price_watch.mark_alerts_read()})
+
+
+@app.get("/api/store-health")
+def store_health_route():
+    import store_health
+    return jsonify({**store_health.latest(), "interval_hours": STORE_HEALTH_INTERVAL_HOURS})
+
+
+@app.post("/api/store-health/check")
+def store_health_check_route():
+    import store_health
+    if store_health._run_lock.locked():
+        return jsonify({"status": "busy", "message": "A store-health check is already running."}), 409
+    threading.Thread(target=store_health.run_checks, daemon=True).start()
+    return jsonify({"status": "started"}), 202
+
+
+@app.get("/api/product-details")
+def product_details_route():
+    """Live details (offers, delivery, max quantity, colour, specs) from the store's own product page."""
+    import product_details
+    try:
+        details = product_details.get_details(request.args.get("store", ""), request.args.get("url", ""))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(details)
+
+
+@app.get("/api/offers/breakdown")
+def offers_breakdown_route():
+    """Every price for one product on one store: listed, each bank/cashback offer applied, best, GST credit."""
+    import price_breakdown
+    try:
+        listed = float(request.args.get("listed") or 0) or None
+        return jsonify(price_breakdown.breakdown(request.args.get("store", ""), request.args.get("url", ""), listed))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.post("/api/offers/compare")
+def offers_compare_route():
+    """Breakdown for several store listings at once (one per store), read in parallel."""
+    import price_breakdown
+    from concurrent.futures import ThreadPoolExecutor
+    payload = request.get_json(silent=True) or {}
+    items = [i for i in (payload.get("items") or []) if isinstance(i, dict) and i.get("store") and i.get("url")][:8]
+    if not items:
+        return jsonify({"error": "Send items: [{store, url, price}]."}), 400
+
+    def one(item):
+        if str(item["store"]).lower() not in ("flipkart", "amazon", "jiomart", "croma", "reliance"):
+            return {"store": item["store"], "url": item["url"], "listed": item.get("price"), "offers": [], "best": None,
+                    "gst": {}, "title": item.get("title"), "note": "Listed price only (offers are read on the 5 ordering stores)."}
+        try:
+            result = price_breakdown.breakdown(str(item["store"]).lower(), item["url"], float(item.get("price") or 0) or None)
+        except Exception as exc:  # noqa: BLE001 - one store failing must not hide the others
+            result = {"store": item["store"], "url": item["url"], "error": str(exc)[:200], "offers": [], "best": None,
+                      "listed": item.get("price"), "gst": {}}
+        result["title"] = item.get("title")
+        return result
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        results = list(pool.map(one, items))
+    import time as _time
+    return jsonify({"results": results, "fetched_at": _time.strftime("%Y-%m-%d %H:%M:%S")})
+
+
+@app.post("/api/offers/gst-check")
+def offers_gst_check_route():
+    """Flipkart: verify GST invoice availability by a checkout run that stops before payment (no order)."""
+    import price_breakdown
+    payload = request.get_json(silent=True) or {}
+    if str(payload.get("store", "")).lower() != "flipkart" or not payload.get("url"):
+        return jsonify({"error": "GST check runs on Flipkart product links (Amazon shows GST on the product page)."}), 400
+    try:
+        return jsonify(price_breakdown.start_gst_check(payload["url"], int(payload.get("account") or 2),
+                                                       product_name=str(payload.get("title") or "")[:120])), 202
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+
+@app.get("/api/offers/gst-checks")
+def offers_gst_checks_route():
+    import price_breakdown
+    return jsonify(price_breakdown.gst_checks())
+
+
+@app.get("/api/<path:_path>")
+def unknown_api_route(_path: str):
+    return jsonify({"error": "API route not found."}), 404
+
+
+@app.get("/")
+def frontend_index():
+    if not (DIST_DIR / "index.html").is_file():
+        return jsonify({"message": "Unified frontend is not built. Run npm run dev in the unified dashboard folder."})
+    return send_from_directory(DIST_DIR, "index.html")
+
+
+@app.get("/<path:path>")
+def frontend_asset(path: str):
+    requested_path = (DIST_DIR / path).resolve()
+    try:
+        requested_path.relative_to(DIST_DIR.resolve())
+    except ValueError:
+        return jsonify({"error": "Not found."}), 404
+    if requested_path.is_file():
+        return send_from_directory(DIST_DIR, path)
+    if (DIST_DIR / "index.html").is_file():
+        return send_from_directory(DIST_DIR, "index.html")
+    return jsonify({"error": "Not found."}), 404
+
+
+if __name__ == "__main__":
+    import bulk_runner
+    recovered = bulk_runner.recover_interrupted()  # jobs cut off by a restart -> paused for review
+    if recovered:
+        logger.warning("%d bulk job(s) were interrupted by a restart and are now paused.", recovered)
+    price_watch.start_scheduler(PRICE_WATCH_INTERVAL_MIN)  # 0 disables background checks
+    import store_health
+    store_health.start_scheduler(STORE_HEALTH_INTERVAL_HOURS)  # 0 disables store-health checks
+    import order_tracking
+    order_tracking.start_scheduler(ORDER_TRACKING_INTERVAL_HOURS)  # 0 disables order tracking
+    port = int(os.environ.get("PORT", "5000"))
+    host = os.environ.get("HOST", "127.0.0.1")
+    if os.environ.get("SALEFOX_SERVER", "").lower() == "waitress":  # production WSGI server (Docker)
+        from waitress import serve
+        logger.info("Serving with waitress on %s:%s", host, port)
+        serve(app, host=host, port=port, threads=int(os.environ.get("SALEFOX_THREADS", "16")))
+    else:
+        app.run(host=host, port=port, threaded=True)

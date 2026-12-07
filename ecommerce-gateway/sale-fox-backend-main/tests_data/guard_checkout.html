@@ -1,0 +1,10 @@
+<!doctype html><html><body>
+<h3>Order summary</h3><div id="log"></div>
+<div id="big" style="height:40px">Lots of page text here including the words Place Order in a container div, plus delivery info, offers, seller details and more text so that it is a long container label that is well over one hundred and fifty characters long.</div>
+<button id="cont" onclick="log('continue')">CONTINUE</button>
+<label><input type="radio" id="cod" onclick="log('cod')"> Cash on Delivery</label>
+<button id="place" onclick="log('PLACED')"><span id="placespan">PLACE ORDER</span></button>
+<button id="pay" onclick="log('PAID')">Pay ₹1,299</button>
+<p>Order Total ₹1,299</p>
+<script>function log(x){document.getElementById('log').innerText += x + ';'}</script>
+</body></html>

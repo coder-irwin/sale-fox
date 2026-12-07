@@ -1,0 +1,80 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse tracked secrets / personal data files
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)(creds\.txt|\.env|accounts\.json|api_token|mail\.env|order_plan\.json)$|\.sqlite3' || true)
+          if [ -n "$bad" ]; then echo "Secret or data files are tracked:"; echo "$bad"; exit 1; fi
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ecommerce-gateway/sale-fox-backend-main
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ecommerce-gateway/sale-fox-backend-main/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ecommerce-gateway/sale-fox-frontend-main/package-lock.json
+      - uses: browser-actions/setup-chrome@v1
+      - run: pip install -r requirements.txt
+      - name: Build dashboard (used by the E2E tests)
+        run: npm ci && npm run build
+        working-directory: ecommerce-gateway/sale-fox-frontend-main
+      - name: Unit / API / DB / security tests
+        run: python -m unittest discover -p "test_*.py" -v
+        env:
+          AUTOMATION_CHECKOUT_DISABLED: ""
+      - name: Dashboard E2E (headless Chrome, mocked stores)
+        run: python -m unittest test_frontend_e2e -v
+        env:
+          AUTOMATION_CHECKOUT_DISABLED: ""
+          SALEFOX_E2E: "1"
+          FRONTEND_DIR: ../sale-fox-frontend-main
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ecommerce-gateway/sale-fox-frontend-main
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ecommerce-gateway/sale-fox-frontend-main/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t salefox:ci ecommerce-gateway
+      - name: Smoke test (health, auth)
+        run: |
+          docker run -d --name sf -e SALEFOX_REQUIRE_LOGIN=1 -p 127.0.0.1:5077:5077 salefox:ci
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:5077/health && break; sleep 2; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5077/api/orders)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5077/)" = 302

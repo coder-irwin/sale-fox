@@ -1,0 +1,10 @@
+import { pathToFileURL } from "node:url"; import fs from "node:fs";
+const root = process.argv[2];
+const { createServer } = await import(pathToFileURL(`${root}/node_modules/vite/dist/node/index.js`).href);
+const server = await createServer({ root, logLevel: "silent", server: { middlewareMode: true }, appType: "custom" });
+const svc = await server.ssrLoadModule("/src/services/searchService.js");
+const fx = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const out = {};
+for (const q of fx.queries) out[q] = svc.filterProducts(fx.items, q, { minPrice: "", maxPrice: "", minRating: "" }).map(p => p.name);
+fs.writeFileSync(process.argv[4], JSON.stringify(out, null, 1));
+await server.close(); console.log("expected written for", Object.keys(out).length, "queries");

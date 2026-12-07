@@ -1,0 +1,653 @@
+{
+ "searches": [
+  {
+   "query": "vivo t4 lite",
+   "wall_s": 11.1,
+   "stores": {
+    "xiaomi": {
+     "store": "xiaomi",
+     "post_code": 202,
+     "post_ms": 26,
+     "status": "completed",
+     "message": "Finished: 0 products",
+     "polls": 1,
+     "scrape_s": 1.0,
+     "get_products_ms": 2,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "croma": {
+     "store": "croma",
+     "post_code": 202,
+     "post_ms": 28,
+     "status": "completed",
+     "message": "Finished: 5 products",
+     "polls": 1,
+     "scrape_s": 1.0,
+     "get_products_ms": 2,
+     "products": 5,
+     "exact": 5,
+     "related": 0,
+     "payload_kb": 13.0,
+     "first": "vivo T4 Lite 5G (4GB RAM, 64GB, Titanium Gold)",
+     "first_url": "https://www.croma.com/vivo-t4-lite-5g-4gb-ram-64gb-titanium-gold-/p/323896"
+    },
+    "samsung": {
+     "store": "samsung",
+     "post_code": 202,
+     "post_ms": 27,
+     "status": "completed",
+     "message": "Finished: 0 products",
+     "polls": 1,
+     "scrape_s": 1.0,
+     "get_products_ms": 1,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "flipkart": {
+     "store": "flipkart",
+     "post_code": 202,
+     "post_ms": 27,
+     "status": "completed",
+     "message": "Finished: 9 products",
+     "polls": 2,
+     "scrape_s": 2.0,
+     "get_products_ms": 1,
+     "products": 9,
+     "exact": 9,
+     "related": 0,
+     "payload_kb": 29.8,
+     "first": "Vivo T4 Lite 5G (Titanium Gold 2026) (4GB 128GB)",
+     "first_url": "https://www.flipkart.com/vivo-t4-lite-5g-titanium-gold-2026-4gb-128gb/p/itm49fb53d099f3c?pid=MOBHNCRKN8ZBGAJR&lid=LSTMOBHNCRKN8ZBGAJREUTFV0&marketplace=FLIPKART&q=Vivo+t4+lite&store=tyy%2F4io&srno=s_1_1&otracker=search&fm=organic&iid=d558c309-043e-4d66-93ff-2153673f6851.MOBHNCRKN8ZBGAJR.SEARCH&ppt=None&ppn=None&ssid=znwasugnn40000001796534022660&qH=dcffcb4f708232ba&ov_redirect=true"
+    },
+    "jiomart": {
+     "store": "jiomart",
+     "post_code": 202,
+     "post_ms": 24,
+     "status": "completed",
+     "message": "Finished: 1 products",
+     "polls": 3,
+     "scrape_s": 3.0,
+     "get_products_ms": 1,
+     "products": 1,
+     "exact": 1,
+     "related": 0,
+     "payload_kb": 2.8,
+     "first": "Vivo T4 Lite 5G, 4GB Ram, 128GB Storage, Prism Blue, Smartph",
+     "first_url": "https://www.jiomart.com/product/vivo-t4-lite-5g-4gb-ram-128gb-storage-prism-blue-smartphone-mq9aic-108993275"
+    },
+    "reliance": {
+     "store": "reliance",
+     "post_code": 202,
+     "post_ms": 27,
+     "status": "error",
+     "message": "Scrape failed: Reliance Digital blocked automated access (HTTP 403 'Access Denied' on 5 request(s)). No prices could be ",
+     "polls": 9,
+     "scrape_s": 9.1,
+     "get_products_ms": 1,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "amazon": {
+     "store": "amazon",
+     "post_code": 202,
+     "post_ms": 35,
+     "status": "completed",
+     "message": "Finished: 3 products",
+     "polls": 11,
+     "scrape_s": 11.1,
+     "get_products_ms": 2,
+     "products": 3,
+     "exact": 3,
+     "related": 0,
+     "payload_kb": 3.9,
+     "first": "vivo T4 Lite 5G 4GB RAM, 64 GB Storage, Titanium Gold | 6.74",
+     "first_url": "https://www.amazon.in/Storage-Titanium-Dimensity-Fingerprint-Charging/dp/B0H93TYZPH/ref=sr_1_2?dib=eyJ2IjoiMSJ9.DqV2RtBSjqCfhDYtb2-D7MLjhykl8MnJGyyXsFrB4W-NSR9INTX2h1GculWeQZ1GjINBXzTpxdMeHnXjewXPxihBgVwG81eO25cIoppW-QymGJtSSylpYEVWIkBYWpwnaCwKpdFshRDX0wk3tRy4dDgauNMpIBXMjGKLtxWsKJjfgb6N__QIr_fvdyI-OnZXnZA7_MMNfCW8AFiPhv_3QOB_BIdq-0fTe_dbgSo7yfe3mD8Kq0CMYguQp-F1CrrvZ99BLNpt5RB0CpqRRb3OgYkePBlDhR-0nKFowr0gRRY.0ovta6ah-N5PMfOSUcnBFuj2s2zT7H-SgVTjLKe5B2M&dib_tag=se&keywords=Vivo+t4+lite&qid=1796534025&s=electronics&sr=1-2"
+    }
+   }
+  },
+  {
+   "query": "hp victus laptop",
+   "wall_s": 7.3,
+   "stores": {
+    "samsung": {
+     "store": "samsung",
+     "post_code": 202,
+     "post_ms": 13,
+     "status": "completed",
+     "message": "Finished: 0 products",
+     "polls": 1,
+     "scrape_s": 1.1,
+     "get_products_ms": 54,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "croma": {
+     "store": "croma",
+     "post_code": 202,
+     "post_ms": 12,
+     "status": "completed",
+     "message": "Finished: 13 products",
+     "polls": 1,
+     "scrape_s": 1.2,
+     "get_products_ms": 3,
+     "products": 13,
+     "exact": 13,
+     "related": 0,
+     "payload_kb": 37.1,
+     "first": "HP Victus AMD Ryzen 7 7445HS Gaming Laptop (12GB, 512GB SSD,",
+     "first_url": "https://www.croma.com/hp-victus-amd-ryzen-7-7445hs-gaming-laptop-12gb-512gb-ssd-windows-11-home-6gb-graphics-15-6-inch-144-hz-fhd-ips-display-nvidia-geforce-rtx-3050-ms-office-home-2024-mica-silver-2-29-kg-/p/324511"
+    },
+    "xiaomi": {
+     "store": "xiaomi",
+     "post_code": 202,
+     "post_ms": 17,
+     "status": "completed",
+     "message": "Finished: 0 products",
+     "polls": 1,
+     "scrape_s": 1.2,
+     "get_products_ms": 4,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "jiomart": {
+     "store": "jiomart",
+     "post_code": 202,
+     "post_ms": 30,
+     "status": "completed",
+     "message": "Finished: 7 products",
+     "polls": 1,
+     "scrape_s": 1.2,
+     "get_products_ms": 5,
+     "products": 7,
+     "exact": 7,
+     "related": 0,
+     "payload_kb": 22.0,
+     "first": "HP Victus 15 15-FB3364AX Gaming Laptop (AMD Ryzen 7 7445HS/1",
+     "first_url": "https://www.jiomart.com/product/hp-victus-15-15-fa2654tx-gaming-laptop-amd-ryzen-7-7445hs-12-gb-512-gb-ssd-6-gb-nvidia-geforce-rtx-3050-windows-11-home-full-hd-39-6-cm-15-6-inch-ms5r47-137069622"
+    },
+    "flipkart": {
+     "store": "flipkart",
+     "post_code": 202,
+     "post_ms": 13,
+     "status": "completed",
+     "message": "Finished: 23 products",
+     "polls": 5,
+     "scrape_s": 5.3,
+     "get_products_ms": 2,
+     "products": 23,
+     "exact": 23,
+     "related": 0,
+     "payload_kb": 75.3,
+     "first": "HP Victus Intel Core i5 13th Gen 13450HX - (16 GB/512 GB SSD",
+     "first_url": "https://www.flipkart.com/hp-victus-intel-core-i5-13th-gen-13450hx-16-gb-512-gb-ssd-windows-11-home-6-graphics-nvidia-geforce-rtx-3050-15-fa2652tx-gaming-laptop/p/itmc7dcdfd72442b?pid=COMHPPZ69EP7QNRK&lid=LSTCOMHPPZ69EP7QNRK2BCZ1B&marketplace=FLIPKART&q=hp+victus+laptop&store=search.flipkart.com&srno=s_1_4&otracker=search&fm=organic&iid=ebef4b81-344c-4cc3-95ef-5e7a82c92608.COMHPPZ69EP7QNRK.SEARCH&ppt=None&ppn=None&ssid=8c4kwabyxc0000001796534037007&qH=744c1facef385f2c&ov_redirect=true&ov_redirect=true"
+    },
+    "reliance": {
+     "store": "reliance",
+     "post_code": 202,
+     "post_ms": 30,
+     "status": "error",
+     "message": "Scrape failed: Reliance Digital blocked automated access (HTTP 403 'Access Denied' on 5 request(s)). No prices could be ",
+     "polls": 7,
+     "scrape_s": 7.3,
+     "get_products_ms": 1,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "amazon": {
+     "store": "amazon",
+     "post_code": 202,
+     "post_ms": 14,
+     "status": "completed",
+     "message": "Finished: 34 products",
+     "polls": 7,
+     "scrape_s": 7.3,
+     "get_products_ms": 2,
+     "products": 34,
+     "exact": 34,
+     "related": 0,
+     "payload_kb": 44.0,
+     "first": "HP Victus, 13th Gen Intel Core i5-13420H, 6GB RTX 3050, 16GB",
+     "first_url": "https://www.amazon.in/HP-i5-13420H-Windows-Office24-fa2196TX/dp/B0G2R8YYXZ/ref=sr_1_1?dib=eyJ2IjoiMSJ9.tyMwi-9uZgN3KPzq-eIVav8yRYpqOafPrhhyWe_XuR1O578GeGFgFp7BQaOxvDBeoybHH1YLXfHxSY4mZLRSz-kN2fL8PbB_l_YeaJRw67UkdsumAC4XQkuXzKXS0iU-LkxKGuKmpEj-3YW8AXWtqcTP7GszjI-NrzW50wScXPmj4giEfCVNyHjj9Lur4vUipi_OhcP9eSP21ozqTAlaoL6T_uiP3Gs5HAleogzdMnw.RAnXcsv-P4qppDV9Z0VHJEbq4brye1t-TFXWJydV9MU&dib_tag=se&keywords=hp+victus+laptop&qid=1796534036&sr=8-1"
+    }
+   }
+  },
+  {
+   "query": "one plus 13",
+   "wall_s": 11.6,
+   "stores": {
+    "xiaomi": {
+     "store": "xiaomi",
+     "post_code": 202,
+     "post_ms": 49,
+     "status": "completed",
+     "message": "Finished: 0 products",
+     "polls": 1,
+     "scrape_s": 1.7,
+     "get_products_ms": 42,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "samsung": {
+     "store": "samsung",
+     "post_code": 202,
+     "post_ms": 7,
+     "status": "completed",
+     "message": "Finished: 0 products",
+     "polls": 2,
+     "scrape_s": 2.2,
+     "get_products_ms": 1,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "jiomart": {
+     "store": "jiomart",
+     "post_code": 202,
+     "post_ms": 4,
+     "status": "completed",
+     "message": "Finished: 8 products",
+     "polls": 2,
+     "scrape_s": 2.5,
+     "get_products_ms": 4,
+     "products": 8,
+     "exact": 0,
+     "related": 8,
+     "payload_kb": 22.2,
+     "first": "OnePlus Nord CE6 5G 256 GB, 8 GB RAM, Pitch Black, Mobile Ph",
+     "first_url": "https://www.jiomart.com/product/oneplus-nord-ce6-5g-256-gb-8-gb-ram-pitch-black-mobile-phone-mov48u-87484635"
+    },
+    "croma": {
+     "store": "croma",
+     "post_code": 202,
+     "post_ms": 56,
+     "status": "completed",
+     "message": "Finished: 10 products",
+     "polls": 3,
+     "scrape_s": 3.7,
+     "get_products_ms": 2,
+     "products": 10,
+     "exact": 0,
+     "related": 10,
+     "payload_kb": 26.2,
+     "first": "ONEPLUS 13s 5G (12GB RAM, 256GB, Pink Satin)",
+     "first_url": "https://www.croma.com/oneplus-13s-5g-12gb-ram-256gb-pink-satin-/p/315930"
+    },
+    "flipkart": {
+     "store": "flipkart",
+     "post_code": 202,
+     "post_ms": 3,
+     "status": "completed",
+     "message": "Finished: 7 products",
+     "polls": 4,
+     "scrape_s": 4.6,
+     "get_products_ms": 2,
+     "products": 7,
+     "exact": 7,
+     "related": 0,
+     "payload_kb": 23.2,
+     "first": "OnePlus 13 (Midnight Ocean, 256 GB)",
+     "first_url": "https://www.flipkart.com/oneplus-13-midnight-ocean-256-gb/p/itmb4659fd2a037f?pid=MOBH8CHTJ7RGBHAF&lid=LSTMOBH8CHTJ7RGBHAF2DCE38&marketplace=FLIPKART&q=OnePlus+13&store=tyy%2F4io&srno=s_1_1&otracker=search&fm=organic&iid=8c492d44-cb65-437f-8fe0-e1d4e39a01fd.MOBH8CHTJ7RGBHAF.SEARCH&ppt=None&ppn=None&ssid=4unze5mmm80000001796534048421&qH=9198c81a20efafb6&ov_redirect=true"
+    },
+    "reliance": {
+     "store": "reliance",
+     "post_code": 202,
+     "post_ms": 6,
+     "status": "error",
+     "message": "Scrape failed: Reliance Digital blocked automated access (HTTP 403 'Access Denied' on 5 request(s)). No prices could be ",
+     "polls": 7,
+     "scrape_s": 7.6,
+     "get_products_ms": 2,
+     "products": 0,
+     "exact": 0,
+     "related": 0,
+     "payload_kb": 0.0,
+     "first": null,
+     "first_url": null
+    },
+    "amazon": {
+     "store": "amazon",
+     "post_code": 202,
+     "post_ms": 6,
+     "status": "completed",
+     "message": "Finished: 10 products",
+     "polls": 11,
+     "scrape_s": 11.6,
+     "get_products_ms": 2,
+     "products": 10,
+     "exact": 0,
+     "related": 10,
+     "payload_kb": 12.7,
+     "first": "OnePlus 13s | Snapdragon® 8 Elite | Smarter with OnePlus AI ",
+     "first_url": "https://www.amazon.in/OnePlus-Snapdragon%C2%AE-Smarter-Lifetime-Warranty/dp/B0HHR9DL2P/ref=sr_1_2?dib=eyJ2IjoiMSJ9.15EjYv3VVndXgIcGPEUlBXg_DFOOBLb-ty4dWPU8qztdWiCgTX5M3NLmcv9r6I7J5-FRiN6yOHvNFRu3livaxwOmXOJ8a_iQvX7Epd3yI0X3Kf2sfPkBDhwC_vJ2m-55EbnHO0VG0V-ndMKdUxvPU3kc4XQbEhPnUG9Z5pnUO4O_ctfznBw-YPHuYBMy2tnmAeHp2MnAlDNHrQUWQ_D_Ofp0194lsAE9jqKSHsNxIRM.VqbWbxDrwTxHcaVVGZgPmJJPK3781UFUlqZSBpavijc&dib_tag=se&keywords=oneplus+13&qid=1796534051&sr=8-2"
+    }
+   }
+  }
+ ],
+ "details": [
+  {
+   "query": "vivo t4 lite",
+   "store": "amazon",
+   "code": 200,
+   "ms": 1743,
+   "found": [
+    "bank_offers",
+    "colour",
+    "delivery",
+    "in_stock",
+    "other_offers",
+    "price",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "model",
+    "mrp",
+    "max_quantity"
+   ],
+   "note": null,
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "vivo t4 lite",
+   "store": "flipkart",
+   "code": 200,
+   "ms": 1520,
+   "found": [
+    "bank_offers",
+    "colour",
+    "delivery",
+    "in_stock",
+    "model",
+    "price",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "mrp",
+    "other_offers",
+    "max_quantity"
+   ],
+   "note": null,
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "vivo t4 lite",
+   "store": "jiomart",
+   "code": 200,
+   "ms": 2,
+   "found": [
+    "colour",
+    "in_stock",
+    "max_quantity",
+    "model",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "price",
+    "mrp",
+    "bank_offers",
+    "other_offers",
+    "delivery"
+   ],
+   "note": "JioMart does not expose delivery dates or bank offers through this API.",
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "vivo t4 lite",
+   "store": "croma",
+   "code": 200,
+   "ms": 1,
+   "found": [],
+   "missing": [
+    "model",
+    "colour",
+    "specs",
+    "price",
+    "mrp",
+    "bank_offers",
+    "other_offers",
+    "delivery",
+    "max_quantity",
+    "in_stock",
+    "seller"
+   ],
+   "note": "Croma loads offers, delivery and quantity with JavaScript; not available yet.",
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "hp victus laptop",
+   "store": "amazon",
+   "code": 200,
+   "ms": 1879,
+   "found": [
+    "bank_offers",
+    "colour",
+    "delivery",
+    "in_stock",
+    "model",
+    "other_offers",
+    "price",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "mrp",
+    "max_quantity"
+   ],
+   "note": null,
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "hp victus laptop",
+   "store": "flipkart",
+   "code": 200,
+   "ms": 843,
+   "found": [
+    "bank_offers",
+    "colour",
+    "delivery",
+    "in_stock",
+    "model",
+    "price",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "mrp",
+    "other_offers",
+    "max_quantity"
+   ],
+   "note": null,
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "hp victus laptop",
+   "store": "jiomart",
+   "code": 200,
+   "ms": 130,
+   "found": [
+    "in_stock",
+    "model",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "colour",
+    "price",
+    "mrp",
+    "bank_offers",
+    "other_offers",
+    "delivery",
+    "max_quantity"
+   ],
+   "note": "JioMart does not expose delivery dates or bank offers through this API.",
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "hp victus laptop",
+   "store": "croma",
+   "code": 200,
+   "ms": 2,
+   "found": [],
+   "missing": [
+    "model",
+    "colour",
+    "specs",
+    "price",
+    "mrp",
+    "bank_offers",
+    "other_offers",
+    "delivery",
+    "max_quantity",
+    "in_stock",
+    "seller"
+   ],
+   "note": "Croma loads offers, delivery and quantity with JavaScript; not available yet.",
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "one plus 13",
+   "store": "amazon",
+   "code": 200,
+   "ms": 1888,
+   "found": [
+    "bank_offers",
+    "colour",
+    "delivery",
+    "in_stock",
+    "other_offers",
+    "price",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "model",
+    "mrp",
+    "max_quantity"
+   ],
+   "note": null,
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "one plus 13",
+   "store": "flipkart",
+   "code": 200,
+   "ms": 1083,
+   "found": [
+    "bank_offers",
+    "colour",
+    "model",
+    "price",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "mrp",
+    "other_offers",
+    "delivery",
+    "max_quantity",
+    "in_stock"
+   ],
+   "note": null,
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "one plus 13",
+   "store": "jiomart",
+   "code": 200,
+   "ms": 327,
+   "found": [
+    "colour",
+    "in_stock",
+    "model",
+    "seller",
+    "specs"
+   ],
+   "missing": [
+    "price",
+    "mrp",
+    "bank_offers",
+    "other_offers",
+    "delivery",
+    "max_quantity"
+   ],
+   "note": "JioMart does not expose delivery dates or bank offers through this API.",
+   "error": null,
+   "cached": null
+  },
+  {
+   "query": "one plus 13",
+   "store": "croma",
+   "code": 200,
+   "ms": 4,
+   "found": [],
+   "missing": [
+    "model",
+    "colour",
+    "specs",
+    "price",
+    "mrp",
+    "bank_offers",
+    "other_offers",
+    "delivery",
+    "max_quantity",
+    "in_stock",
+    "seller"
+   ],
+   "note": "Croma loads offers, delivery and quantity with JavaScript; not available yet.",
+   "error": null,
+   "cached": null
+  }
+ ],
+ "started": "2026-12-06 10:43:42",
+ "price_watch_check": {
+  "code": 202,
+  "ms": 3,
+  "body": {
+   "status": "started"
+  }
+ }
+}

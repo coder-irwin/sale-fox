@@ -1,0 +1,17 @@
+import time, urllib.request
+st = lambda: {b["id"]: b["status"] for b in json.load(urllib.request.urlopen("http://127.0.0.1:5077/api/brands"))}
+while "running" in st().values(): time.sleep(2)
+page.fill("input.big-search-input-field", "vivo t4 lite")
+page.click("button.big-search-submit-btn")
+t = time.time(); time.sleep(4)
+while "running" in st().values() and time.time() - t < 180: time.sleep(3)
+time.sleep(5)
+chips = page.evaluate("() => [...document.querySelectorAll('.scraper-chip')].map(c => c.innerText.replace(/\\s+/g,' ').trim())")
+print("chips:", " | ".join(chips))
+print("reliance tooltip:", page.locator(".scraper-chip:has-text('Reliance')").get_attribute("title")[:140])
+print("header buttons:", page.locator(".cart-button").inner_text(), "/", page.locator(".login-button").inner_text())
+badges = page.evaluate("() => [...new Set([...document.querySelectorAll('[class*=badge]')].map(b=>b.innerText.trim()).filter(t=>/prime|assured|verified|amazon|flipkart/i.test(t) && t.length<30))]")
+print("badges on cards:", badges)
+ratings = page.evaluate("() => [...document.querySelectorAll('.product-rating')].map(r=>r.innerText.trim())")
+print("ratings:", sorted(set(ratings)))
+shot("14_final_search_top")

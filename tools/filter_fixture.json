@@ -1,0 +1,264 @@
+{
+ "items": [
+  {
+   "id": "p0",
+   "name": "vivo T4 Lite 5G (4GB RAM, 64GB, Titanium Gold)",
+   "brand": "vivo",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p1",
+   "name": "Vivo T4 5G (Emerald Blaze, 128 GB)",
+   "brand": "vivo",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p2",
+   "name": "Vivo T4 Lite 5G (Prism Blue 2026) (4GB 64GB)",
+   "brand": "Vivo",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p3",
+   "name": "Apple iPhone 15 (Blue, 128 GB)",
+   "brand": "Apple",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p4",
+   "name": "Apple iPhone 15 Pro (128 GB)",
+   "brand": "Apple",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p5",
+   "name": "Apple iPhone 17e 256 GB: 15.40 cm (6.1\u2033) Super Retina XDR",
+   "brand": "Apple",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p6",
+   "name": "Samsung Galaxy S24 5G (Onyx Black, 128 GB)",
+   "brand": "Samsung",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p7",
+   "name": "Samsung S24 5G AI Smartphone (Marble Gray, 8GB RAM, 256GB Storage)",
+   "brand": "Samsung",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p8",
+   "name": "Samsung Galaxy S24 Ultra 5G",
+   "brand": "Samsung",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p9",
+   "name": "Samsung Galaxy M17e 5G",
+   "brand": "Samsung",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p10",
+   "name": "Samsung Galaxy A07 4G 64 GB, 4 GB RAM, Violet",
+   "brand": "Samsung",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p11",
+   "name": "Redmi Note 13 Pro 5G (Coral Purple, 8GB, 256GB)",
+   "brand": "Redmi",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p12",
+   "name": "OnePlus Nord CE4 Lite 5G",
+   "brand": "OnePlus",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p13",
+   "name": "Acer Nitro ED340CUR J0 34 Inch UWQHD Curved Gaming Monitor | 3440x1440 VA Panel | 120Hz (DP)",
+   "brand": "Acer",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p14",
+   "name": "Acer Nitro ED340CUR X0 34 Inch UWQHD Curved Gaming Monitor | 3440x1440 VA Panel | 200Hz (DP)",
+   "brand": "Acer",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p15",
+   "name": "Acer Nitro VG270U X1 27 Inch WQHD 2560 x 1440 IPS Gaming Monitor",
+   "brand": "Acer",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p16",
+   "name": "LG 34U601B Smartchoice 86cm(34 Inch) 21:9 UltraWide WQHD Curved Monitor",
+   "brand": "LG",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p17",
+   "name": "boAt Airdopes 141 TWS Earbuds with 42H Playtime",
+   "brand": "boAt",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p18",
+   "name": "HP Victus Gaming Laptop 15-fa1351TX, Intel Core i5",
+   "brand": "HP",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p19",
+   "name": "Sony Bravia 2 139 cm (55 inches) 4K Ultra HD Smart LED Google TV K-55S25B",
+   "brand": "Sony",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "p20",
+   "name": "Google Pixel 8 (Hazel, 128 GB)",
+   "brand": "Google",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "ip17",
+   "name": "Apple iPhone 17 (Black, 256 GB)",
+   "brand": "Apple",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "ip17p",
+   "name": "Apple iPhone 17 Pro 256 GB: 15.93 cm (6.3\u2033) Display",
+   "brand": "Apple",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "op12",
+   "name": "OnePlus 12R (Iron Gray, 8GB RAM, 128GB Storage)",
+   "brand": "OnePlus",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  },
+  {
+   "id": "apods",
+   "name": "Apple AirPods Pro (2nd Generation) with MagSafe Case",
+   "brand": "Apple",
+   "seller": "Store",
+   "price": "\u20b920,000",
+   "rating": "4.5/5",
+   "inStock": true
+  }
+ ],
+ "queries": [
+  "vivo t4 lite",
+  "vivo t4",
+  "iphone 15",
+  "iphone 15 pro",
+  "samsung galaxy s24",
+  "galaxy s24 ultra",
+  "m17e",
+  "m 17 e",
+  "redmi note 13 pro",
+  "nord ce4 lite",
+  "samsung",
+  "phones under 20000",
+  "5g phone",
+  "galaxy a07",
+  "ai pulse 2",
+  "phone",
+  "samsung phones between 10k and 30k",
+  "iphone above 15000",
+  "4 star phones",
+  "Acer Nitro ED340CUR J0 34-inch UWQHD Curved Gaming Monitor | 3440x1440 | 120Hz | 1ms VRB | 1500R | USB-C 90W PD",
+  "acer nitro monitor",
+  "34 inch curved monitor",
+  "boat airdopes 141",
+  "hp victus laptop",
+  "sony bravia 55 inch tv",
+  "pixel 8",
+  "usb-c 2.1 (test)",
+  "i phone 17",
+  "I Phone 17 Pro",
+  "iphone17",
+  "one plus 12r",
+  "air pods pro",
+  "OnePlus12R"
+ ]
+}
