@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os as _os
+_os.environ.setdefault("SE_AVOID_STATS", "true")  # Selenium Manager: no telemetry
 import csv
 import io
 import json
@@ -41,6 +43,9 @@ ORDER_TRACKING_INTERVAL_HOURS = float(os.environ.get("ORDER_TRACKING_INTERVAL_HO
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 logging.basicConfig(level=logging.INFO)
+# Selenium <-> chromedriver chatter ("Retrying…", "Connection pool is full") is noise when a Chrome window closes or
+# the live screen polls during a step; it never changes a result, so only real errors from it are logged.
+logging.getLogger("urllib3.connectionpool").setLevel(logging.ERROR)
 app = Flask(__name__, static_folder=None)
 security.install(app)  # token/cookie auth, Host + Origin checks, CORS allowlist, rate limits
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
@@ -516,7 +521,7 @@ def offers_breakdown_route():
     """Every price for one product on one store: listed, each bank/cashback offer applied, best, GST credit."""
     import price_breakdown
     try:
-        listed = float(request.args.get("listed") or 0) or None
+        listed = float(request.args.get("listed") or request.args.get("price") or 0) or None  # both names accepted
         return jsonify(price_breakdown.breakdown(request.args.get("store", ""), request.args.get("url", ""), listed))
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400

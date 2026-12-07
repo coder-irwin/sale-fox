@@ -313,19 +313,22 @@ class AutomationEngine:
             self.log(str(error), "SUCCESS")
             self.record_order("card_check", "Card check passed", str(error))
             return
-        logger.exception("Automation pipeline failed.")
         if isinstance(error, AutomationCancelled) or self.cancel_event.is_set():
+            # An operator Stop is not a failure: no traceback at ERROR level, and no raw Selenium text for the user
+            # (stopping closes Chrome, so an in-flight browser call can end with "connection refused").
+            logger.info("%s automation stopped by the operator (%s).", self.brand, type(error).__name__)
             with self.lock:
                 self.state["status"] = "cancelled"
                 self.state["error"] = None
                 self.state["otp_required"] = False
-            detail = "" if isinstance(error, AutomationCancelled) else f" {error}"
-            self.log(f"Automation stopped.{detail}", "STOP")
-            self.record_order("stopped", "Stopped", f"Automation stopped.{detail}".strip())
+            self.log("Automation stopped.", "STOP")
+            self.record_order("stopped", "Stopped", "Automation stopped.")
             return
+        logger.exception("Automation pipeline failed.")
         message = str(error)
         lowered = message.lower()
-        if any(k in lowered for k in ("no such window", "web view not found", "invalid session id", "chrome not reachable")):
+        if any(k in lowered for k in ("no such window", "web view not found", "invalid session id", "chrome not reachable",
+                                      "connection refused", "max retries exceeded", "httpconnectionpool")):
             # Selenium stack traces are useless to the user; say what actually happened.
             message = "The checkout Chrome window was closed or lost during the run. Nothing was ordered. Start again and keep that window open."
             self.driver = None
@@ -974,6 +977,9 @@ def run_croma_pipeline(
 
         # Determine target product URL
         target_nav_url = product_url if product_url and product_url.startswith("http") else "https://www.croma.com/"
+        if not (product_url and product_url.startswith("http")):
+            # never browse the store homepage pretending to check out: say what is missing
+            raise RuntimeError("No product link was given for this checkout. Nothing was ordered; start it from a product card.")
         
         # STEP 1: Launch Browser
         driver = engine.launch_browser(account, initial_url=target_nav_url)
@@ -1580,6 +1586,12 @@ def run_flipkart_pipeline(
         engine.log(f"Launching Flipkart Autonomous Engine for Account {account}...", "START")
 
         target_nav_url = product_url if product_url and product_url.startswith("http") else "https://www.flipkart.com/"
+
+        if not (product_url and product_url.startswith("http")):
+
+            # never browse the store homepage pretending to check out: say what is missing
+
+            raise RuntimeError("No product link was given for this checkout. Nothing was ordered; start it from a product card.")
         driver = engine.launch_browser(account, initial_url=target_nav_url)
         engine.log("SUCCESS: Chrome browser launched visibly on your desktop for Flipkart!", "SUCCESS")
         time.sleep(2.5)
@@ -1626,8 +1638,11 @@ def run_flipkart_pipeline(
         buy_el = None
         wanted = "ADD TO CART" if quantity > 1 else "BUY NOW"  # qty 1 never falls back to Add to cart
         upper = "translate(normalize-space(.), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')"
+        # Flipkart's button may read just "Buy now" or "Buy now\nat ₹11,999" (new layout, 7 Dec 2026):
+        # match labels that START with the wanted text, but only short ones (never a whole page section).
         candidates = [
-            el for el in driver.find_elements(By.XPATH, f"//*[{upper}='{wanted}']")
+            el for el in driver.find_elements(
+                By.XPATH, f"//*[starts-with({upper}, '{wanted}') and string-length(normalize-space(.)) < 40]")
             if el.is_displayed()
         ]
         # Innermost match (the real button/label), not a wrapper that merely contains the text.
@@ -1655,7 +1670,8 @@ def run_flipkart_pipeline(
                 current_url = driver.current_url.lower()
                 if any(token in current_url for token in ("checkout", "/login", "viewcart", "payments")):
                     return True
-                body = driver.page_source.lower()
+                # visible text only: the product page carries these phrases hidden in its page data
+                body = (driver.execute_script("return document.body.innerText") or "").lower()
                 return any(token in body for token in (
                     "deliver here",
                     "payment option",
@@ -2169,6 +2185,9 @@ def run_generic_store_pipeline(
 
         # Step 1: Launch Browser
         target_nav_url = product_url if product_url and product_url.startswith("http") else engine.default_url
+        if not (product_url and product_url.startswith("http")):
+            # never browse the store homepage pretending to check out: say what is missing
+            raise RuntimeError("No product link was given for this checkout. Nothing was ordered; start it from a product card.")
         driver = engine.launch_browser(account, initial_url=target_nav_url)
         engine.log(f"SUCCESS: Chrome browser launched visibly on your desktop for {brand_name}!", "SUCCESS")
         time.sleep(2)

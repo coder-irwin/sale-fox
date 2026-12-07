@@ -292,8 +292,15 @@ def _profile_page_text(store_dir: str, url: str, ready=("Offer", "offer")) -> st
                 time.sleep(0.5)
                 text = driver.execute_script("return document.body.innerText") or ""
                 if any(w in text for w in ready) and len(text) > 2000:
-                    time.sleep(1.5)
-                    text = driver.execute_script("return document.body.innerText") or text
+                    # offers lower on the page load lazily: scroll, then wait until the text stops changing
+                    last = ""
+                    for _step in range(8):
+                        driver.execute_script("window.scrollBy(0, 900)")
+                        time.sleep(0.8)
+                        text = driver.execute_script("return document.body.innerText") or text
+                        if text == last:
+                            break
+                        last = text
                     break
             return text
         finally:
@@ -316,18 +323,72 @@ def _jiomart_offers(text: str) -> List[Dict[str, Any]]:
         kind_card = "Debit Card" if "debit" in line.lower() else "Credit Card" if "credit" in line.lower() or "card" in line.lower() else None
         offers.append({"type": "Bank offer", "bank": (bank.group(1).upper() if bank else None), "card": kind_card,
                        "discount": "", "text": line, "effective": float(m.group(1).replace(",", ""))})
+    # No Cost EMI per bank ("No Cost EMI on Icici Bank Credit Cards" + "Effective Price: ₹94,896"): the bank pays the
+    # interest, so the effective cost is lower. Shown as an EMI offer (one per bank: the first = best tenure).
+    emi_seen = set()
+    for i, line in enumerate(lines[:-1]):
+        m = re.match(r"No Cost EMI on (.+?) Bank (Credit|Debit) Cards?$", line, re.I)
+        eff = re.match(r"Effective Price:\s*₹\s*([\d,]+)", lines[i + 1])
+        if m and eff and m.group(1).lower() not in emi_seen:
+            emi_seen.add(m.group(1).lower())
+            offers.append({"type": "EMI offer", "bank": m.group(1).upper(), "card": f"{m.group(2).title()} Card (No Cost EMI)",
+                           "discount": "", "text": f"{line}; effective price ₹{eff.group(1)}",
+                           "effective": float(eff.group(1).replace(",", ""))})
+    # Both layouts can appear on one page: offers with an "Effective Price" line and plain lines under "Bank Offers".
+    known = {o["text"][:60].lower() for o in offers}
+    for extra in _jiomart_plain_offers(lines):
+        if extra["text"][:60].lower() not in known and not any(k[:40] in extra["text"].lower() for k in known):
+            offers.append(extra)
+    return offers
+
+
+def _shorthand(text: str) -> str:
+    """'Upto Rs.10K*off ... Min spend Rs.15K*' -> '₹10000 ... spend above ₹15000' (what parse_offer understands)."""
+    t = re.sub(r"(?:Rs\.?|₹)\s*(\d+(?:\.\d+)?)\s*K\b", lambda m: f"₹{int(float(m.group(1)) * 1000)}", text, flags=re.I)
+    t = re.sub(r"Rs\.?\s*(?=\d)", "₹", t, flags=re.I)
+    t = re.sub(r"min(?:imum)?\.?\s*spend", "spend above", t, flags=re.I)
+    return t.replace("*", " ").replace("|", " ")
+
+
+def _jiomart_plain_offers(lines: List[str]) -> List[Dict[str, Any]]:
+    """Offers listed as plain lines under 'Bank Offers' (no 'Effective Price' line under each)."""
+    offers, seen = [], set()
+    for i, line in enumerate(lines):
+        if re.search(r"per month|emi available", line, re.I):
+            continue
+        if not re.search(r"(\d+\s*%|rs\.?\s*\d|₹\s*\d).{0,60}(cashback|off|discount)|(cashback|discount).{0,40}(\d+\s*%|rs\.?\s*\d|₹\s*\d)", line, re.I):
+            continue
+        near_heading = any(re.fullmatch(r"bank offers?", x, re.I) for x in lines[max(0, i - 6):i + 1])
+        if not (near_heading or re.search(r"card|bank|\bcc\b", line, re.I)):
+            continue
+        key = line[:80].lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        text = _shorthand(line)
+        bank = re.search(r"\b(HDFC|SBI|ICICI|AXIS|IDBI|KOTAK|BOB|RBL|HSBC|IDFC|INDUSIND|YES|AU|ONE ?CARD|Reliance SBI(?: PRIME)? Card|multi-bank)\b", line, re.I)
+        card = "Debit Card" if "debit" in line.lower() else "Credit Card" if re.search(r"credit|\bcc\b|card", line, re.I) else None
+        offers.append({"type": "Bank offer", "bank": bank.group(1) if bank else None, "card": card, "discount": "", "text": text})
     return offers
 
 
 def _croma_offers(text: str) -> List[Dict[str, Any]]:
     offers, seen = [], set()
     for line in (x.strip() for x in text.split("\n")):
-        m = re.match(r"Instant discount of Rs\.?\s*([\d,]+) on (.+?(?:Card|Bank))\b", line, re.I)
+        # "Instant discount of Rs. 4,000 on X Bank Credit Card" and "Instant discount Rs.4000 on AXIS Bank Credit Card",
+        # also EMI-linked: "Instant discount Rs.5000 upto 24 months Low-cost EMI on SBI, ICICI & AXIS Bank Credit Card"
+        m = re.match(r"Instant discount (?:of )?Rs\.?\s*([\d,]+)\s*(.*?)\bon (.+?(?:Credit|Debit) Card|.+?Card|.+?Bank)\b", line, re.I)
         if m:
-            key = (m.group(1), m.group(2).lower())
+            emi = re.search(r"(?:no|low)[- ]cost emi", m.group(2), re.I)
+            who = m.group(3).strip()
+            key = (m.group(1), who.lower(), m.group(2).strip().lower())
             if key not in seen:
                 seen.add(key)
-                offers.append({"type": "Bank offer", "bank": m.group(2).strip(), "card": None,
+                bank = re.sub(r"\s*(credit|debit)\s*card$", "", who, flags=re.I).strip()
+                card = ("Credit Card" if re.search(r"credit", who, re.I) else "Debit Card" if re.search(r"debit", who, re.I) else None)
+                if emi:
+                    card = f"{card or 'Card'} on {emi.group(0)}"
+                offers.append({"type": "Bank offer", "bank": bank, "card": card,
                                "discount": f"₹{int(m.group(1).replace(',', '')):,}", "text": line[:220]})
         elif re.match(r"Get up to \d+% NeuCoins", line) and line[:60] not in seen:
             seen.add(line[:60])

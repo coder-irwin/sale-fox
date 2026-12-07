@@ -29,8 +29,8 @@
 ## Offers & GST
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/offers/breakdown?store=&url=&price=` | – | `{offers[], best{price,saving,bank,eligibility,explanation}, gst, fetched_at, source}` |
-| POST | `/api/offers/compare` | `{"items":[{"store","url","price"}]}` (≤ 10) | one breakdown per item; non-ordering stores → listed only |
+| GET | `/api/offers/breakdown?store=&url=&listed=` (`price=` also accepted) | – | `{offers[], best{price,saving,bank,eligibility,explanation}, gst, fetched_at, source}` |
+| POST | `/api/offers/compare` | `{"items":[{"store","url","price"}]}` (first 8 used, 5 in parallel) | one breakdown per item; non-ordering stores → listed only |
 | POST | `/api/offers/gst-check` | `{"store","url"}` | starts a checkout probe that stops before payment |
 | GET | `/api/offers/gst-checks` | – | recorded GST check results |
 | GET | `/api/payment-systems` | – | payment methods per store |

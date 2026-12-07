@@ -3,6 +3,19 @@
 All notable changes. Step-by-step history up to 6 Dec 2026 (steps 1–38) is in [`CHANGES.md`](CHANGES.md).
 
 ## [Unreleased]
+### End-to-end hardening (7 Dec 2026, afternoon): see docs/E2E_VERIFICATION_REPORT.md
+- **Fixed:**
+  - Amazon challenge pages reported as "not sold";
+  - ₹0 / javascript-link products;
+  - Croma and JioMart offer readers;
+  - operator-Stop logging;
+  - stale-tab 401 loop (self-reload);
+  - Selenium telemetry;
+  - missing product link → homepage checkout;
+  - Flipkart hidden-text checkout detection;
+  - `lxml` requirement;
+  - `listed` / `price` parameter.
+- **Added:** `test_hardening.py` (11); tools `stress_search.py`, `price_accuracy.py`, `page_price_check.py`, `offers_coverage.py`, `attack_api.py`, `checkout_to_pause.py`.
 ### Delivery (Phases 12–16, 7 Dec 2026)
 - **Evidence:** 12 screenshots + 3 recordings (`tools/capture_evidence.py`).
 - **Docs:** refreshed HLD / LLD; ARCHITECTURE, ADRs, API, deployment, roadmap, known issues, readiness, final delivery report.

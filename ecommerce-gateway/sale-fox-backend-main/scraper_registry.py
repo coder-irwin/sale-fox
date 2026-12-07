@@ -234,6 +234,29 @@ def run_scraper(
         if not isinstance(product, dict):
             raise TypeError(f"{SCRAPERS[slug]['name']} returned an invalid product at index {index}.")
 
+    # Sanity gate: never show a ₹0 / negative price or a link that is not a real page.
+    sane = []
+    for product in results if isinstance(results, list) else []:
+        if not isinstance(product, dict):
+            continue
+        price_value = product.get("price_num")
+        try:
+            if price_value is not None and float(price_value) <= 0:
+                continue
+        except (TypeError, ValueError):
+            pass
+        url = str(product.get("url") or "")
+        if url and not url.lower().startswith(("http://", "https://")):  # e.g. "javascript:void(0)"
+            asin = product.get("asin")
+            if slug == "amazon" and asin:
+                product = {**product, "url": f"https://www.amazon.in/dp/{asin}"}
+            else:
+                continue
+        sane.append(product)
+    if isinstance(results, list) and len(sane) != len(results):
+        logger.info("%s: dropped %d product(s) with no real price or link", SCRAPERS[slug]["name"], len(results) - len(sane))
+    results = sane
+
     # Relevance gate: keep only products that match the search (same rules as the UI filter), so
     # the saved catalog, store counts and home grid never fill up with loosely related products.
     store_name = SCRAPERS[slug]["name"]

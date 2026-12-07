@@ -12,6 +12,7 @@ import logging
 import random
 import re
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -253,6 +254,24 @@ def ensure_amazon_cookies() -> None:
             subprocess.call(cmd, timeout=5)
         except Exception:
             pass
+
+
+_COOKIE_REFRESH_LOCK = threading.Lock()
+_LAST_FORCED_REFRESH = [0.0]
+
+
+def force_refresh_amazon_cookies() -> None:
+    """Amazon served a challenge page instead of results: start a fresh session (at most once per 20 s)."""
+    with _COOKIE_REFRESH_LOCK:
+        if time.time() - _LAST_FORCED_REFRESH[0] < 20:
+            return
+        _LAST_FORCED_REFRESH[0] = time.time()
+        try:
+            COOKIE_FILE.unlink(missing_ok=True)
+        except OSError:
+            pass
+        ensure_amazon_cookies()
+        logger.info("Amazon returned a challenge page; started a fresh session.")
 
 
 SELLER_HTTP_HEADERS = {
@@ -1276,6 +1295,8 @@ class AmazonScraper:
         logger.info(f"⚡ Turbo Engine: Scanning {len(scan_urls)} Amazon pages in parallel...")
         ensure_amazon_cookies()
 
+        page_outcomes: List[str] = []  # per page: results | empty | blocked | error
+
         def _fetch_and_parse(u: str) -> List[Dict[str, Any]]:
             cmd = [
                 CURL_BIN, "-s", "--compressed",
@@ -1284,9 +1305,9 @@ class AmazonScraper:
                 "-H", "Accept-Language: en-US,en;q=0.9",
                 u
             ]
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
-                    html = subprocess.check_output(cmd, timeout=5).decode("utf-8", errors="ignore")
+                    html = subprocess.check_output(cmd, timeout=8).decode("utf-8", errors="ignore")
                 except Exception:
                     try:
                         import urllib.request
@@ -1302,7 +1323,13 @@ class AmazonScraper:
                     except Exception:
                         html = ""
 
-                if html and ('data-component-type="s-search-result"' in html or len(html) > 20000):
+                is_results = bool(html) and ('data-component-type="s-search-result"' in html
+                                             or ("s-result-item" in html and "data-asin" in html))
+                if not is_results and html and re.search(r"No results for|did not match any products", html):
+                    page_outcomes.append("empty")  # genuine: Amazon has nothing for this search
+                    return []
+                if is_results:
+                    page_outcomes.append("results")
                     soup = BeautifulSoup(html, "html.parser")
                     items = soup.select("div[data-component-type='s-search-result']") or soup.select(".s-result-item[data-asin]")
                     page_items = []
@@ -1322,13 +1349,19 @@ class AmazonScraper:
                         if p_data:
                             page_items.append(p_data)
                     return page_items
-                elif "bm-verify" in html:
-                    ensure_amazon_cookies()
-                time.sleep(0.1)
+                # challenge / interstitial / empty body: fresh session, back off, retry
+                force_refresh_amazon_cookies()
+                time.sleep(0.5 * (attempt + 1))
+            page_outcomes.append("blocked" if html else "error")
             return []
 
         with ThreadPoolExecutor(max_workers=min(len(scan_urls), 25)) as ex:
             pages_results = list(ex.map(_fetch_and_parse, scan_urls))
+        if page_outcomes and not any(o in ("results", "empty") for o in page_outcomes):
+            # Never report "not sold" when Amazon simply refused to show results.
+            raise RuntimeError(
+                f"Amazon blocked automated access (challenge page on all {len(page_outcomes)} search pages). "
+                "No prices could be read; try again in a minute.")
 
         seen_asins = set()
         results = []
@@ -1410,6 +1443,8 @@ class AmazonScraper:
                 logger.warning("Turbo search returned 0 items, checking browser driver fallback...")
             except Exception as e:
                 logger.warning(f"Turbo search exception: {e}, checking browser driver fallback...")
+                if not self.driver:
+                    raise
 
         if not self.driver:
             logger.warning("No browser driver initialized. Returning turbo results.")

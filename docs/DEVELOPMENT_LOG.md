@@ -78,3 +78,8 @@ Each entry: what was done, files, tests, result, next task. Resume from the last
   - login mode served the page without login;
   - root .gitignore `scrapers/` matched nested folders (caught by running tests on the sanitized copy).
 - **Owner instruction:** local files stay raw / real for the demo; GitHub gets a sanitized copy via `tools/publish_github.py` (private repo `coder-irwin/sale-fox`).
+
+## 7 Dec 2026, 14:05: end-to-end verification (owner asked for a brutal test)
+- Live: 240 store searches, 14 / 14 prices match product pages, offers on 5 stores, 37 / 37 security attacks refused, Flipkart + Amazon checkouts to the approval pause (stopped), tracking + alerts live.
+- 11 bugs fixed (docs/E2E_VERIFICATION_REPORT.md §6).
+- Suite 205 / 0 failed; E2E 9 / 9.
