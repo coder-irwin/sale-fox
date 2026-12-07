@@ -123,7 +123,7 @@ Flipkart has no base iPhone 16 (checked by hand on its own search, pages 1–2).
 | Flipkart | ✅ checkout check |
 | JioMart | ✅ "Add GSTIN: claim GST credit up to 18%" in the cart |
 | Reliance | ✅ "Get GST Invoice" on order review |
-| Croma | not confirmed: the Croma account needs a one-time sign-in (OTP to the owner's phone) |
+| Croma | "GST Information (Optional) · GST Number" on the shipping step (seen 7 Dec evening; not filled yet) |
 
 ## Checkout (real accounts; stopped before paying; nothing ordered)
 | Store | Result |
@@ -132,7 +132,7 @@ Flipkart has no base iPhone 16 (checked by hand on its own search, pages 1–2).
 | Amazon | ✅ "Place your order" ₹12,358 |
 | Reliance | ✅ "Pay Now" ₹74,999 (approval pause, only the S25 in the order) |
 | JioMart | ✅ JioOnePay, "Pay via QR Code" selected, ₹67,499 after the 10% UPI offer (stopped before Generate QR) |
-| Croma | needs the one-time sign-in |
+| Croma | ✅ UPI "Generate QR Code" ₹95,079 (iPhone 17 256 GB + ₹89 express, [client locality] address; approval pause, then stopped; cart emptied) |
 
 ## Serious bugs found and fixed
 1. **Search "ai pulse 2" listed whole catalogues** (Samsung 153, OPPO 79, Apple 54, Mi 17) as exact matches. An old "ai / pulse" special case existed in 3 places (backend filter, dashboard filter, Samsung scraper), and the Samsung fallback matched any single word inside another (the "2" in "256 GB"). All removed: now only the AI+ Pulse 2 matches.
@@ -150,3 +150,36 @@ Flipkart has no base iPhone 16 (checked by hand on its own search, pages 1–2).
 7. **Missing product link opened the store homepage**; Flipkart "checkout open" was a false positive from hidden page data.
 
 **Tests:** 217 run, 0 failed (11 skipped by design); dashboard E2E 10 / 10 (incl. one-card-per-product and compare-everywhere).
+
+## Evening (7 Dec 2026): Delhi addresses, quantity limits, Croma payment
+**Delivery address: [client locality] everywhere**
+
+| Account | Status |
+|---|---|
+| Croma 1 | ✅ default address + header location "New Delhi 110058" |
+| Amazon 1 | ✅ default address; checkout shows "Delivering to … [client locality]" |
+| JioMart 1 | ✅ current address |
+| Flipkart 2 / 3 / 4 | already saved (ID 4 ends in pincode 110045, to confirm) |
+| Reliance 1 | open: its address form needs an email and the profile has none |
+
+**How many phones per order (iPhone 17 256 GB)**
+
+| Store | Max per order | How seen |
+|---|---|---|
+| Reliance | 1 | "Maximum quantity allowed for the product has been exceeded" |
+| JioMart | 1 | "+" stays at 1 |
+| Croma | 1 | no "+" on the cart row |
+| Amazon | ≥ 9 | cart stepper accepted 1 → 9 |
+| Flipkart | not measured | to measure during the bulk run (on hold) |
+
+More phones = more accounts (one per order on Reliance / JioMart / Croma) or business channels (Croma B2B, Reliance Corporate Enquiries, Amazon Business).
+
+**Croma payment, observed then built**
+- `/payment` opens with an "Additional Offers" pop-up; its X is `button.paymentOffer-closeButton-hotfix`.
+- The methods load in a Juspay iframe (0 × 0 until the pop-up closes, then 735 × 600 in ~3 s): Credit / Debit Cards, EMI on Cards, UPI, Netbanking. No COD.
+- UPI shows "Generate QR Code"; the page shows "Payable amount: ₹95,079.00".
+- Live run (account 1, UPI): reached the approval pause at "Generate QR Code", total ₹95,079, in 48 s; stopped; cart emptied.
+
+**On hold by the owner:** the Amazon F07 order (₹12,419 at the final step, [client locality], COD) and the 3-order Flipkart bulk test (3 × ₹329 earbuds, IDs 2–4).
+
+**Tests:** 220 run, 0 failed (11 skipped).

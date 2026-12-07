@@ -32,7 +32,7 @@ logger = logging.getLogger("ReviewGuard")
 FINAL_RE = re.compile(
     r"\b(place\s+(your\s+)?order|confirm\s+(your\s+)?order|pay\s+now|pay\s*(₹|rs\.?|inr)\s*[\d,]|"
     r"complete\s+(your\s+)?(order|purchase|payment)|verify\s*(and|&)\s*pay|submit\s+order|proceed\s+to\s+pay\b|"
-    r"buy\s+and\s+pay|show\s+qr\s+code|pay\s+with\s+(net\s*banking|upi))",  # Amazon: "Pay with Net Banking"  # Flipkart desktop UPI: revealing the payment QR = the pay step
+    r"buy\s+and\s+pay|show\s+qr\s+code|generate\s+qr\s+code|pay\s+with\s+(net\s*banking|upi))",  # Amazon: "Pay with Net Banking"  # Flipkart desktop UPI: revealing the payment QR = the pay step
     re.I,
 )
 ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf"  # W3C web element reference
@@ -46,7 +46,8 @@ _TEXT_JS = """
 var el = arguments[0];
 if (!el) return '';
 var b = (el.closest && el.closest("button,a,[role='button'],input[type='submit'],input[type='button']")) || el;
-var t = ((b.innerText || '') + ' ' + (b.value || '') + ' ' + ((b.getAttribute && b.getAttribute('aria-label')) || '')).trim();
+var parts = [b.innerText || '', b.value || '', (b.getAttribute && b.getAttribute('aria-label')) || ''].map(function (x) { return x.trim(); });
+var t = parts.filter(function (x, i) { return x && parts.indexOf(x) === i; }).join(' ');
 return t.replace(/\\s+/g, ' ');
 """
 _POINT_JS = "var e = document.elementFromPoint(arguments[0], arguments[1]); " + _TEXT_JS.replace(
@@ -54,7 +55,7 @@ _POINT_JS = "var e = document.elementFromPoint(arguments[0], arguments[1]); " + 
 _ACTIVE_JS = "var e = document.activeElement; " + _TEXT_JS.replace("var el = arguments[0];", "var el = e;")
 _TOTAL_JS = r"""
 var t = document.body ? document.body.innerText : '';
-var m = t.match(/(order total|total amount|amount payable|total payable|grand total|total)\s*[:\n\s]*((₹|rs\.?)\s*[\d,]+(\.\d+)?)/i);
+var m = t.match(/(order total|total amount|amount payable|payable amount|total payable|grand total|total)\s*[:\n\s]*((₹|rs\.?)\s*[\d,]+(\.\d+)?)/i);
 return m ? m[2] : '';
 """
 
@@ -197,6 +198,8 @@ def price_jump(expected_unit, quantity, total):
 
 def _pause_for_approval(engine, driver, original, label: str) -> None:
     total = _script(original, _TOTAL_JS, []) or ""
+    if not total:  # inside a payment iframe (Croma / Juspay) the total is on the parent page; the payment step records it
+        total = str((getattr(engine, "run_context", None) or {}).get("checkout_total_text") or "")
     _local.inspecting = True
     try:
         url = original(Command.GET_CURRENT_URL, {}).get("value") or ""

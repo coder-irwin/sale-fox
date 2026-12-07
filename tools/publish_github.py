@@ -87,7 +87,17 @@ def list_files():
     r = subprocess.run(g + ["check-ignore", "--no-index", "--stdin"], cwd=ROOT, input="\n".join(inner),
                        text=True, capture_output=True)
     ignored = set(r.stdout.splitlines())
-    return sorted(set(files) | {f for f in inner if f not in ignored})
+    return sorted(f for f in set(files) | {f for f in inner if f not in ignored} if not private_screenshot(f))
+
+
+# Screenshots of live store pages show names, addresses and phone numbers that text masking cannot reach
+# (found 7 Dec 2026: a Reliance checkout screenshot had gone public). Never publish them.
+SCREENSHOT_DIRS = ("analysis/", "logs/", "ecommerce-gateway/sale-fox-backend-main/logs/", "ecommerce-gateway/sale-fox-backend-main/screenshots/")
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+
+
+def private_screenshot(path):
+    return path.lower().endswith(IMAGE_EXT) and path.startswith(SCREENSHOT_DIRS)
 
 
 def sanitize(text, suffix, emails, phones):

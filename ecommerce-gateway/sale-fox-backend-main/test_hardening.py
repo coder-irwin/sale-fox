@@ -158,3 +158,31 @@ class AiPulseSearchTests(unittest.TestCase):
         if sc is None or not hasattr(sc, "matches_exact_model"):
             self.skipTest("Samsung scraper layout changed")
         self.assertFalse(sc.matches_exact_model("ai pulse 2", "Samsung Galaxy S26 Ultra 5G (Black, 256 GB)", ""))
+
+
+class CromaJuspayPaymentTests(unittest.TestCase):
+    """Croma's payment methods live in a Juspay iframe behind an offers pop-up (observed 7 Dec 2026)."""
+
+    def test_generate_qr_code_is_a_guarded_final_step(self):
+        import review_guard
+        self.assertTrue(review_guard._is_final("Generate QR Code"))
+        self.assertTrue(review_guard._is_final("Place Order & Pay"))
+        self.assertFalse(review_guard._is_final("UPI"))
+
+    def test_croma_cod_is_refused_honestly(self):
+        from payment_systems.croma_payment import CromaPaymentSystem
+        import threading
+
+        class E:
+            lock = threading.Lock()
+            state = {}
+        with self.assertRaisesRegex(RuntimeError, "Cash on Delivery"):
+            CromaPaymentSystem().process_payment(driver=None, engine=E(), product_name="x", payment_method="cod")
+
+    def test_payable_amount_reader(self):
+        from payment_systems.croma_payment import CromaPaymentSystem
+
+        class D:
+            def execute_script(self, _):
+                return "Gift Card/Voucher\nPayable amount:\n₹95,079.00\nPay Now"
+        self.assertEqual(CromaPaymentSystem()._payable_amount(D()), "₹95,079.00")

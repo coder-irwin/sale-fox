@@ -38,3 +38,6 @@ tools/order_plan.json
 
 # sanitized GitHub mirror (tools/publish_github.py)
 /.publish/
+
+# raw checkout observations contain the real delivery address (local only)
+analysis/observe_2026-12-07/croma_payment_observe.json

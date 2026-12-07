@@ -53,7 +53,7 @@ class CromaScraper:
         self.json_path = os.path.join(self.data_dir, "croma_products.json")
         self.csv_path = os.path.join(self.data_dir, "croma_products.csv")
 
-    def _get_headers(self, pincode: str = "400001") -> Dict[str, str]:
+    def _get_headers(self, pincode: str = "110058") -> Dict[str, str]:
         ua = random.choice(USER_AGENTS)
         return {
             "User-Agent": ua,
@@ -140,7 +140,7 @@ class CromaScraper:
         self,
         query: str = "iPhone 16",
         pages: int = 1,
-        pincode: str = "400001",
+        pincode: str = "110058",
         in_stock_only: bool = False,
         progress_callback: Optional[Callable[[str, int, str], None]] = None
     ) -> List[Dict[str, Any]]:
@@ -465,7 +465,7 @@ if __name__ == "__main__":
     results = scraper.scrape(
         query="iPhone 15",
         pages=2,
-        pincode="400001",
+        pincode="110058",
         progress_callback=lambda st, pct, msg: print(f"[{st.upper()}] ({pct}%) {msg}")
     )
     print(f"\nCompleted! Total authentic products extracted: {len(results)}")

@@ -416,6 +416,12 @@ class AutomationEngine:
         opts.add_argument(f"--user-data-dir={base_profile.resolve()}")
         opts.add_argument(f"--remote-debugging-port={port}")
         opts.add_argument("--profile-directory=Default")
+        # Visible windows go to the screen the owner chooses (e.g. the second monitor) so they never sit on top of
+        # their work: AUTOMATION_WINDOW_POSITION="x,y" (screen coordinates, top-left), e.g. "-2520,-244".
+        window_position = os.environ.get("AUTOMATION_WINDOW_POSITION", "").strip()
+        if window_position:
+            opts.add_argument(f"--window-position={window_position}")
+            opts.add_argument("--window-size=1400,1000")
         if os.environ.get("AUTOMATION_BROWSER_MODE", "").lower() == "background" and not getattr(self, "show_browser", False):
             # No window on the user's screen (no focus stealing); the app's live view still shows it.
             opts.add_argument("--headless=new")
@@ -1011,22 +1017,44 @@ def run_croma_pipeline(
                 engine.log(f"Set the Croma delivery PIN to {croma_pin}.", "SUCCESS")
 
         # Add to Cart (the product's own button; the visible copy is not clickable natively, a JS click works).
-        # Never add the same item twice: earlier runs left copies in the cart (6 seen on 6 Dec).
-        key_words = [w for w in re.findall(r"[a-z0-9]+", product_name.lower()) if len(w) > 2][:3]
+        # Empty the Croma cart first and verify it (observed 7 Dec 2026: leftovers - an out-of-stock boAt and a copy
+        # of the phone - sat in the cart and Croma checks out the whole cart). Remove = button.cart-del; a pincode
+        # pop-up can cover it, so a JS click is the fallback; any confirm pop-up is accepted.
+        current = driver.current_url
+        driver.get("https://www.croma.com/cart")
+        time.sleep(4)
+        removed = 0
+        for _ in range(10):
+            dels = [b for b in driver.find_elements(By.CSS_SELECTOR, "button.cart-del") if b.is_displayed()]
+            if not dels:
+                break
+            try:
+                engine.log("Removing from the Croma cart (not part of this order): "
+                           + dels[0].find_element(By.XPATH, "./ancestor::*[string-length(normalize-space(.)) > 40][1]").text.splitlines()[0][:80], "WARNING")
+            except Exception:
+                pass
+            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", dels[0])
+            try:
+                dels[0].click()
+            except Exception:
+                driver.execute_script("arguments[0].click();", dels[0])
+            time.sleep(2.5)
+            # Croma asks "Are you sure you want to remove this product?  No / Yes" (observed 7 Dec 2026)
+            for confirm in driver.find_elements(By.XPATH, "//button[normalize-space(.)='Yes'] | //*[@role='dialog' or contains(@class, 'modal') or contains(@class, 'popup')]//button"):
+                if confirm.is_displayed() and (confirm.text or "").strip().lower() in ("remove", "yes", "confirm", "delete"):
+                    confirm.click()
+                    time.sleep(2.5)
+                    break
+            removed += 1
+        driver.get("https://www.croma.com/cart")
+        time.sleep(4)
+        if [b for b in driver.find_elements(By.CSS_SELECTOR, "button.cart-del") if b.is_displayed()]:
+            raise RuntimeError("Could not empty the Croma cart. Nothing was ordered; remove the items in the Croma cart and try again.")
+        engine.log(f"Croma cart emptied ({removed} item(s) removed) and verified empty." if removed else "Croma cart checked: empty.", "SUCCESS")
+        driver.get(current)
+        time.sleep(4)
         already = False
-        try:
-            current = driver.current_url
-            driver.get("https://www.croma.com/cart")
-            time.sleep(4)
-            cart_text = driver.find_element(By.TAG_NAME, "body").text.lower()
-            already = bool(key_words) and all(w in cart_text for w in key_words)
-            if not already:
-                driver.get(current)
-                time.sleep(3)
-        except Exception:
-            already = False
-        engine.log(f"'{product_name}' is already in the Croma cart; not adding it again." if already
-                   else f"Adding '{product_name}' to Croma Cart...", "INFO" if already else "ACTION")
+        engine.log(f"Adding '{product_name}' to Croma Cart...", "ACTION")
         added_to_cart = already
         for css in (() if already else ("button.pdp-add-to-cart", "button.buy-now")):
             buttons = driver.find_elements(By.CSS_SELECTOR, css)
@@ -1067,6 +1095,15 @@ def run_croma_pipeline(
         if quantity > 1:
             set_checkout_quantity(driver, "Croma", quantity, product_name)
             engine.log(f"Verified the Croma cart quantity: {quantity}.", "SUCCESS")
+        cart_text_now = driver.find_element(By.TAG_NAME, "body").text.lower()
+        if "out of stock and not available" in cart_text_now or "currently out of stock" in cart_text_now:
+            # Croma checks stock for the header location (observed 7 Dec 2026): stop honestly instead of continuing.
+            loc = ""
+            try:
+                loc = driver.find_element(By.CSS_SELECTOR, "div.cart-acc-container div.delivery-location").text.replace("\n", " ").replace("Pencil Icon", "").strip()
+            except Exception:
+                pass
+            raise RuntimeError(f"Croma says '{product_name}' is out of stock for the delivery location {loc or '(unknown)'}. Nothing was ordered.")
         engine.log("SUCCESS: Item verified in Croma cart with active Checkout CTA!", "SUCCESS")
 
         # STEP 3: Login System (Email ONLY) & Floating OTP Window (with Session Persistence)
@@ -1089,6 +1126,28 @@ def run_croma_pipeline(
                 croma_logged_in = True
         except Exception:
             pass
+
+        if not croma_logged_in:
+            # Reliable check (observed 7 Dec 2026): a signed-in profile can open /my-account/update-profile and its
+            # mobile field is filled; a guest is sent to the login box. Cookie names alone are not reliable.
+            here = driver.current_url
+            try:
+                driver.get("https://www.croma.com/my-account/update-profile")
+                for _ in range(16):
+                    time.sleep(0.5)
+                    mobile = [i for i in driver.find_elements(By.CSS_SELECTOR, "input[name='usrPrfMobile'], input#usrPrfMobile")
+                              if (i.get_attribute("value") or "").strip()]
+                    if mobile:
+                        croma_logged_in = True
+                        break
+            except Exception as exc:
+                engine.log(f"Croma profile check note: {exc}", "INFO")
+            finally:
+                try:
+                    driver.get(here)
+                    time.sleep(2)
+                except Exception:
+                    pass
 
         if croma_logged_in:
             engine.log("[SESSION ACTIVE] A signed-in Croma profile is active.", "SUCCESS")

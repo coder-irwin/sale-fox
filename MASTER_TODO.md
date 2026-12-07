@@ -44,7 +44,7 @@ Each status change is recorded in `docs/DEVELOPMENT_LOG.md`.
 | B3 | Offers | Offers for brand stores (Apple, Samsung, Vivo, Oppo, MI) | NOT_STARTED | P2 | A4–A7 | Offers shown or "not read" | M |
 | B4 | Compare | Listed vs offer price shown separately; effective price only when offer conditions are verifiable (min order, card type) | COMPLETED | P1 | – | Min-order offers marked n/a; EMI never subtracted (done); card-type eligibility labelled | S | ✔ eligibility per offer + one-line explanation of the best price; missing stores listed (7 Dec)
 | B5 | GST | GST invoice verified (Amazon page; Flipkart checkout check) + after-GST-credit price | COMPLETED | P1 | – | F07 ✅ / earbuds ❌ verified | – |
-| B6 | GST | GST check for JioMart / Reliance / Croma | NOT_STARTED | P2 | – | Verified or "not available" | M |
+| B6 | GST | GST check for JioMart / Reliance / Croma | PARTIALLY_COMPLETED | P2 | – | Verified or "not available" | M | ✔ JioMart 'Add GSTIN' + Reliance 'Get GST Invoice' seen at checkout; Croma pending sign-in; auto-fill not built (7 Dec pm)
 
 ## C. Purchasing gateway (PRD 3.2: ready IDs, GST numbers, payment methods)
 
@@ -53,11 +53,11 @@ Each status change is recorded in `docs/DEVELOPMENT_LOG.md`.
 | C1 | Gateway | Platform + account + GST profile selection | COMPLETED | P0 | – | Flipkart 5 IDs, GST auto-pick for phones | – |
 | C2 | Gateway | COD checkout to approval pause; order placed on approval; Order ID recorded | COMPLETED | P0 | – | 6 real orders 6 Dec | – |
 | C3 | Gateway | Human approval before final click; price-jump block | COMPLETED | P0 | – | review_guard + price_jump tests | – |
-| C4 | Gateway | **UPI** payment: run live to the QR / collect step and stop | PARTIALLY_COMPLETED | P1 | – | Live run reaches the UPI QR / VPA step on Flipkart + Amazon, nothing paid | M | ✔ Flipkart UPI to QR boundary verified; Amazon showed no UPI option for tested order (7 Dec)
+| C4 | Gateway | **UPI** payment: run live to the QR / collect step and stop | COMPLETED | P1 | – | Live run reaches the UPI QR / VPA step on Flipkart + Amazon, nothing paid | M | ✔ Flipkart UPI to QR boundary verified; Amazon showed no UPI option for tested order (7 Dec) ✔ UPI to the QR / pay step live on Flipkart, JioMart (JioOnePay), Reliance; Amazon showed no UPI (7 Dec pm)
 | C5 | Gateway | **Net Banking**: select bank → stop at the bank redirect | COMPLETED | P1 | Store support per platform | Flipkart / Amazon reach the bank page, nothing paid | M | ✔ Net Banking to bank boundary verified on Flipkart (₹12,128) and Amazon (₹854) (7 Dec)
 | C6 | Gateway | Debit / Credit card: card check mode (stop at card form) | COMPLETED | P1 | – | Done 6 Dec | – | ✔ card check verified 6 Dec (7 Dec)
 | C7 | Gateway | Real card payment via the store's **saved cards** (no raw number entry); PRD "cards through CSV" → CSV holds label + last4 only | PARTIALLY_COMPLETED | P1 | Cards saved on the store accounts by the client | Pay with saved card ends at the bank OTP, which the human enters | M |
-| C8 | Gateway | JioMart / Reliance ordering (no COD) via UPI / card | NOT_STARTED | P2 | C4, C7 | Order reaches the payment step | M |
+| C8 | Gateway | JioMart / Reliance ordering (no COD) via UPI / card | COMPLETED | P2 | C4, C7 | Order reaches the payment step | M | ✔ JioMart + Reliance UPI checkout to the payment step, live (cart cleaned + verified) (7 Dec pm)
 | C9 | Gateway | Croma checkout | BLOCKED | P3 | Croma allows automated login | – | – |
 | C10 | Gateway | Flipkart "Minutes" items (Set Location map pin) | BLOCKED | P3 | – | Clear stop (done); optional map-pin flow | M |
 | C11 | Gateway | Amazon / JioMart / Reliance: 5 IDs each + GST per ID | NOT_STARTED | P1 | **Client: IDs, numbers, GST mapping, addresses** | Accounts in accounts.json, one OTP login each | S |

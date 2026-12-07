@@ -3,6 +3,15 @@
 All notable changes. Step-by-step history up to 6 Dec 2026 (steps 1–38) is in [`CHANGES.md`](CHANGES.md).
 
 ## [Unreleased]
+### Croma payment + Delhi addresses (7 Dec 2026, evening)
+- **Fixed:**
+  - Croma payment step rebuilt from observation: closes the "Additional Offers" pop-up, waits for the Juspay payment frame, works inside it (UPI "Generate QR Code", cards "Place Order & Pay"); live run reached the approval pause at ₹95,079;
+  - Croma stops honestly when an item is out of stock for the delivery location, and never claims "payment page" while still on the cart;
+  - Croma COD is refused with a clear message (Croma offers none);
+  - approval guard: "Generate QR Code" is a final step; the pause shows the payable amount from the parent page when the button is inside a payment frame; button labels are no longer doubled.
+- **Accounts:** [client locality] (New Delhi 110058) set as the delivery address on Croma, Amazon account 1 and JioMart account 1.
+- **Tools:** `tools/observe_croma_payment.py` (reads Croma's payment page, never pays, empties the cart).
+- **Tests:** Croma Juspay tests in `test_hardening.py`; 220 run, 0 failed.
 ### Compare everywhere + checkout hardening (7 Dec 2026, afternoon)
 - **Added:**
   - `product_identity.py` and `compare_everywhere.py`; `POST /api/compare-everywhere`;

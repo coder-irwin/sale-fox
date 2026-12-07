@@ -150,6 +150,11 @@ def profile_tab(store_dir: str, engine_key: str, account: int = 1):
     def launch():
         if engine.state.get("status") in ACTIVE_RUN_STATUSES:
             raise RuntimeError(f"The {engine_key} browser is busy with a checkout; try again shortly.")
+        # Reading pages must never open a window on the owner's screen (scripts outside the app lack the app's
+        # AUTOMATION_BROWSER_MODE=background setting, which made Chrome appear visibly on 7 Dec).
+        import os
+        os.environ["AUTOMATION_BROWSER_MODE"] = "background"
+        engine.show_browser = False
         engine.driver = None
         engine.launch_browser(account)
 
