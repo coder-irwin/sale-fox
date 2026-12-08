@@ -1,5 +1,7 @@
 # Initial baseline (6 Dec 2026, 23:30 IST)
 
+> **Historical document** (6 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](../docs/PROJECT_STATUS.md), design: [HLD](../docs/HLD.md) / [LLD](../docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](../docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](../docs/DEVELOPMENT_ROADMAP.md).
+
 Reconciles `PROJECT_AUDIT.md` and `MASTER_TODO.md` with the repository as it stands before the hardening work. All values below were produced by running commands at this time.
 
 ## Git state

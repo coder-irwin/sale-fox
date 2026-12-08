@@ -1,5 +1,18 @@
 # Payment gateway / checkout: what exists, what's verified, what's missing (6 Dec 2026)
 
+> **Current (9 Dec 2026):** what each payment step does per store and how far it is verified.
+
+| Store | COD | UPI (QR in our window) | Net banking | Cards |
+|---|---|---|---|---|
+| Amazon | real orders ✅ | to final step (order created before payment) | bank page | card form |
+| Flipkart | real orders ✅ | to final step (QR) | bank page | card form |
+| JioMart | real orders ✅ (cart or payment page) | to final step (QR) | bank page | card form |
+| Croma | not offered | **real payment ✅** (QR scanned) | bank page (approval before the bank tile) | card form |
+| Reliance | not offered (low value) | to final step (QR after Pay Now) | bank page | after Pay Now only |
+
+The bot never pays: UPI PIN, card OTP and bank login stay with the person. Details: [docs/STORE_INTEGRATIONS.md](docs/STORE_INTEGRATIONS.md).
+The 6 Dec analysis below is kept for history.
+
 Everything below comes from reading the code and running the tests. **No real checkout has been run on any store**: it places real orders and needs signed-in store profiles.
 
 ## How it works today

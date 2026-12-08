@@ -1,38 +1,21 @@
-# Test plan
+# Test plan (updated 9 Dec 2026)
 
-## Levels and how to run
-All commands run from `ecommerce-gateway/sale-fox-backend-main` with the project venv.
-
-| Level | Kind | Command | External services |
+## Levels
+| Level | What | How | When |
 |---|---|---|---|
-| Unit / integration / API / DB | `unittest`, Flask test client, temp SQLite | `AUTOMATION_CHECKOUT_DISABLED="" .venv/bin/python -m unittest discover -p "test_*.py"` | none (mocked / recorded) |
-| Scraper parsers | recorded live responses (`tests_data/`) | included above | none |
-| Live store check | real stores | `SALEFOX_LIVE_TESTS=1 … -m unittest test_official_stores` | **live** (read-only) |
-| Dashboard E2E | built React app + in-process Flask on :5099 + headless Chrome; temp DB; mocked store responses | `FRONTEND_DIR=../sale-fox-frontend-main SALEFOX_E2E=1 … -m unittest test_frontend_e2e` | none |
-| Live workflow checks | the running app against real stores, stopped at the approval / payment boundary | `tools/full_pipeline_run.py`, `/tmp` boundary scripts (see `logs/`) | **live**, never approved |
+| Unit / API | parsers, identity, ranking, offers, GST validation, review guard, payment watcher, bulk state machine, order log, tracking readers, cancel retry, security | `unittest` (259 tests, no store contacted) | every change |
+| Dashboard E2E | real built UI + real Flask, mocked stores | `SALEFOX_E2E=1 … test_frontend_e2e` (11) | UI changes |
+| CI | backend tests, frontend lint + build, Docker build, secrets guard | GitHub Actions on every publish | every publish |
+| Live, no ordering | each store to its final step: single (`tools/checkout_to_pause.py`), bulk rehearsal (`tools/bulk_rehearsal.py`), card check, net-banking pause | real store pages; stopped before any final click | after store-facing changes; before demos |
+| Live, health | store health (search + product page per store) | scheduler every 6 h, or "Check now" | continuous |
+| Live, real orders | COD orders (cancelled after), real payments | only with the owner's approval of item + total; supervised | milestones |
 
-**Labels used in results:**
-- **mocked**: fake responses;
-- **recorded**: real responses saved earlier;
-- **live**: real store at test time.
+## Acceptance for a store
+1. Search returns the right model; compare and offers read.
+2. Rehearsal reaches the final step on every profile with the right product, quantity, address, GST and total.
+3. Each payment method reaches its final step (UPI QR, bank page, card form).
+4. A supervised real order is placed, tracked and cancelled from the dashboard.
 
-A mocked or recorded pass is never presented as proof that a store works today.
-
-## Coverage by category
-| Category | Where |
-|---|---|
-| Unit | product_query, price_breakdown, price_check, otp_mailbox, accounts, store parsing, official-store parsers |
-| Integration | registry → scrapers, order log ↔ SQLite, tracking, cancel, bulk runner ↔ engine |
-| API | test_app, test_orders, test_bulk, test_bulk_state, test_security, test_price_alerts_db, test_product_details |
-| Database | test_orders (events, masking), test_bulk_state (FK, idempotency, recovery), test_price_alerts_db (dedupe, isolation), DATABASE_MIGRATION (import counts) |
-| Scraper | test_official_stores, test_store_parsing, test_bugfixes, test_product_details, live acceptance (`logs/acceptance_10_platforms.txt`) |
-| Frontend / E2E | test_frontend_e2e (9) |
-| Bulk workflow | test_bulk, test_bulk_state + live pause / stop / cancel (`logs/bulk_live_test.txt`) |
-| Error handling | blocked store, parse error, timeouts, COD not available, store-cancelled orders, retries, internal-error masking |
-| Security | test_security (18), bulk auth tests, live 401 / 403 / 421 / 409 checks |
-| Regression | the full suite after every phase (REGRESSION_REPORT.md) |
-| Performance | live timings (TEST_RESULTS.md §4) |
-
-## Entry / exit criteria
-- **Entry:** app builds; venv installed; tests isolated (temp DB / data); the real database is checked for unchanged counts after each run.
-- **Exit:** all automated tests pass (skips only for opt-in live / E2E runs, which are run separately); P0 items COMPLETED or BLOCKED with a reason; live checks re-run on the day of a release.
+## Evidence
+Screenshots of every rehearsal's final step (`analysis/evidence/<date>/`, local only), the order log + events, and
+recordings (`analysis/recordings/`, local only).

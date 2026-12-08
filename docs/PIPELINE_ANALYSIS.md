@@ -1,5 +1,7 @@
 # Sale-Fox: end-to-end pipeline analysis (6 Dec 2026)
 
+> **Historical document** (6 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](../docs/PROJECT_STATUS.md), design: [HLD](../docs/HLD.md) / [LLD](../docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](../docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](../docs/DEVELOPMENT_ROADMAP.md).
+
 **Sources:** the code in `ecommerce-gateway/` plus runs made today.
 - Raw outputs: `analysis/pipeline_a_results.json`, `analysis/pipeline_b_dryrun.txt`.
 - Repro scripts: `tools/pipeline_a_bench.py` (Pipeline A); Pipeline B was run as an inline script whose output is the dry-run file.

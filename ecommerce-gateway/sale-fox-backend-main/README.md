@@ -5,52 +5,43 @@ registry and engines, checkout automation, and store-specific payment integratio
 
 ## Layout
 
-- `app.py` and `scraper_registry.py`: the shared API and scraper routing.
-- `automation/`: checkout flows, quantity verification, and payment systems.
-- `scrapers/brand_scrapers/`: Amazon, Apple, Croma, Flipkart, JioMart, Oppo, Reliance Digital,
-  Samsung, and Vivo scraper engines.
-- `scrapers/xiaomi/`: Xiaomi scraper engine.
-- `data/`: current product catalogs and runtime scrape output.
-- `legacy/`: previous standalone server implementations and their deployment files; the unified
-  API does not launch these servers.
+- `app.py`: Flask API, schedulers (price watch, store health, order tracking), serves the built UI.
+- `security.py`: token / session cookie, Host / Origin checks, CORS allowlist, rate limits.
+- `scraper_registry.py` + `scrapers/`: search on 10 stores — `brand_scrapers/` (Amazon, Croma, Flipkart, JioMart,
+  Reliance Digital, Samsung) and `official_stores.py` (Apple, OPPO, vivo, Mi).
+- `compare_everywhere.py`, `price_breakdown.py`, `product_details.py`, `product_identity.py`, `product_query.py`:
+  compare, offers, GST availability, product identity, query understanding.
+- `automation/`: checkout engines (`unified_automation.py`), payment systems, approval guard (`review_guard.py`),
+  payment watcher (`upi_watch.py`), bulk (`bulk_runner.py`, `bulk_quantity.py`), accounts, order log.
+- `order_tracking.py`, `order_cancel.py`, `price_watch.py`, `store_health.py`, `otp_mailbox.py`, `db.py` (SQLite).
+- `data/`: product catalogs and runtime data (databases and order data are git-ignored).
+- `legacy/`: previous standalone servers (not launched by the unified API).
 
-The unified API no longer reads scraper code from `sale-fox-frontend/`,
-`Scrapers-And-Payment-System/`, or `xiaomi scraper/`. Those workspace folders are not required to
-run this backend.
+Design and API documentation: `../../docs/` (HLD, LLD, API_DOCUMENTATION, STORE_INTEGRATIONS, DATABASE_DESIGN).
 
 ## Requirements and startup
 
-Install the Python requirements and Chromium, then start the API:
+Requirements: Python 3.12+, Google Chrome (checkout drives Chrome with Selenium; `playwright` is listed in
+`requirements.txt` for legacy scrapers only).
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python -m playwright install chromium
-python app.py
+.venv/bin/pip install -r requirements.txt
+../../tools/run_app.sh        # builds the UI and starts the API on http://127.0.0.1:5077
 ```
 
-The API listens on `http://127.0.0.1:5000` by default. Set `HOST` or `PORT` to override the bind
-address or port. Start the frontend separately from the `sale-fox-frontend/` directory with `npm ci`
-and `npm run dev`; Vite forwards `/api` requests to the API. `FRONTEND_DIR` can point the API to
-the frontend checkout, and `FRONTEND_DIST_DIR` can override its production build directory.
+Started directly (`.venv/bin/python app.py`) the API listens on `HOST` / `PORT` (127.0.0.1:5000 by default);
+`FRONTEND_DIR` / `FRONTEND_DIST_DIR` point it at the built UI.
 
 ## API overview
 
-- `GET /health`
-- `GET /api/brands`, `/api/products`, `/api/payment-systems`
-- `GET /api/brands/<store>/status`
-- `POST /api/brands/<store>/scrape`
-- `GET /api/automation/<store>/config` and `/status`
-- `POST /api/automation/<store>/start`, `/stop`, `/submit-otp`, and `/import-cards`
+50 endpoints: search (`/api/brands/*`), compare and offers (`/api/compare-everywhere`, `/api/offers/*`), ordering per
+store (`/api/automation/<store>/start`, `/status`, `/approve-final`, `/stop`, `/bulk/*`, …), orders (`/api/orders*`),
+price alerts, store health. Full table generated from the code: `../../docs/API_DOCUMENTATION.md`.
 
-Scraping is configured for ten stores: Amazon, Apple, Croma, Flipkart, JioMart, Oppo, Reliance
-Digital, Samsung, Vivo, and Xiaomi. Checkout automation is configured for Amazon, Apple, Croma,
-Flipkart, JioMart, Reliance Digital, Samsung, and Vivo.
-
-Checkout can submit a real order. Bulk checkout supports quantities 1–10 and requires explicit
-confirmation for quantities above one. Do not start checkout unless you intend to place the order.
-OTP, bank 3-D Secure, and UPI authentication remain interactive.
+Ordering stores with accounts: Amazon, Flipkart, JioMart, Croma, Reliance Digital (engines also exist for Samsung,
+Apple, vivo). Every order stops for approval before the final click; UPI PIN, card OTP and bank login stay with the
+person. Do not approve a final step unless you intend to place the order.
 
 ## Local configuration and data
 
@@ -67,8 +58,10 @@ export them before starting the API. The automation module loads this `.env` fil
   `AUTOMATION_CUSTOMER_STREET`, `AUTOMATION_CUSTOMER_CITY`, `AUTOMATION_CUSTOMER_STATE`,
   `AUTOMATION_CUSTOMER_PINCODE`, `AUTOMATION_CUSTOMER_LANDMARK`, and `AUTOMATION_GST_NUMBER`:
   optional checkout details. A signed-in browser profile may already have the required details.
-- `AUTOMATION_ORDERS_FILE`: optional Flipkart order-history CSV path. Defaults to
-  `~/.sale-fox/orders.csv`.
+- `AUTOMATION_ACCOUNTS_FILE`: per-store login IDs and default GSTINs (`accounts.json`, never committed).
+- `AUTOMATION_REQUIRE_FINAL_APPROVAL` (1), `AUTOMATION_APPROVAL_TIMEOUT_S` (900), `AUTOMATION_DEFAULT_PINCODE` (110058),
+  `AUTOMATION_BROWSER_MODE` (`background` = headless), `AUTOMATION_WINDOW_POSITION` (visible windows).
+- `SALEFOX_DB`: SQLite file (orders, bulk jobs, prices, alerts, audit); default `data/salefox.sqlite3`.
 - `AUTOMATION_NOTIFICATION_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS`:
   optional email notification settings.
 
@@ -83,8 +76,7 @@ build this unified Flask backend.
 
 ## Tests
 
-From this directory, run:
-
 ```bash
-./.venv/bin/python -m unittest test_app.py
+./.venv/bin/python -m unittest discover -p "test_*.py"     # 259 tests, no store contacted
+FRONTEND_DIR=../sale-fox-frontend-main SALEFOX_E2E=1 ./.venv/bin/python -m unittest test_frontend_e2e   # dashboard E2E
 ```

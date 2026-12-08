@@ -83,3 +83,21 @@ Each entry: what was done, files, tests, result, next task. Resume from the last
 - Live: 240 store searches, 14 / 14 prices match product pages, offers on 5 stores, 37 / 37 security attacks refused, Flipkart + Amazon checkouts to the approval pause (stopped), tracking + alerts live.
 - 11 bugs fixed (docs/E2E_VERIFICATION_REPORT.md §6).
 - Suite 205 / 0 failed; E2E 9 / 9.
+
+## 7 Dec 2026 (evening) – 8 Dec 2026: five stores to the final step
+- Croma payment via the Juspay frame; Delhi delivery addresses on every profile; bulk on all 5 stores; parallel offers
+  with a 15-min cache; relevance ranking; checkout live view; store warnings panel.
+- Module 2 GST: JioMart (GST register check), Croma (shipping GST Number), Reliance (fail-closed; Reliance's check broken).
+- Module 3 tracking: JioMart, Croma, Reliance readers; real order-number shapes.
+- Module 4 payments: card check on 4 stores, net banking on all 5, `confirm_final`, payment watcher for UPI / bank / card,
+  visible window only when a person must act. Two incidents found and fixed (Croma bank tile probe, Amazon missed click).
+- Suite 228 → 254.
+
+## 9 Dec 2026: recording with real orders, fixes, docs
+- 43-min recording of every flow on the real stores; 10 real COD orders + 1 real UPI order placed and cancelled.
+- Fixes found live: JioMart COD cart + confirm pop-up, approval total ("MRP Total"), order IDs (visible text / URL, JioMart
+  JM…), Reliance Pay Now after the pause, Amazon UPI false "paid", UI polling for new runs / bulk order 2, late buttons
+  (Amazon, Reliance), Flipkart cancel timing + retry; dashboard cancel for JioMart and Croma; JioMart tracking.
+- Docs rewritten from the code (HLD, LLD, design, API generated, store integrations, database generated, dev guide,
+  status, test reports); sanitized publish to GitHub; CI success.
+- Suite 259 / 0 failed (12 skipped); dashboard E2E 11 / 11.

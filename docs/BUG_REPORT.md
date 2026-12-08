@@ -1,31 +1,23 @@
-# Bug report (found and fixed during the 6–7 Dec 2026 hardening)
+# Bug report — found live on 8–9 Dec 2026, all fixed
 
-| # | Severity | Bug | Found by | Fix | Status |
-|---|---|---|---|---|---|
-| 1 | Critical | API open to any website (CORS `*`, no auth) | audit | security.py (token, cookie, Host / Origin, CORS allowlist) | Fixed |
-| 2 | Critical | Apple / vivo / OPPO / Mi showed hard-coded or missing prices (iPhone 16 ₹79,900 vs ₹89,900) | live acceptance | live official-store scrapers | Fixed |
-| 3 | High | Samsung scraper invented prices for unpriced models ("S25 FE ₹12,999") | live comparison | skip unpriced; lower of promo / price | Fixed |
-| 4 | High | UPI reported "payment active / success" even when nothing was clicked | code review | boundary flow; status only after the approved click | Fixed |
-| 5 | High | Flipkart "payment options on screen" detected on the order summary (page source / URL) | live card check | visible text + `/payments` only | Fixed |
-| 6 | High | `creds.txt` not git-ignored | audit | repo-root .gitignore | Fixed |
-| 7 | High | Replayable `/approve-final`; `/click-place-order` bypass | security review | one-time approval_id; route retired | Fixed |
-| 8 | Medium | Real card number / CVV / password kept by `/import-cards` | security review | label + last 4 only | Fixed |
-| 9 | Medium | Store-cancelled orders stayed "Confirmed" | live order | tracking promotes to "Cancelled by store / seller" | Fixed |
-| 10 | Medium | Flipkart cancel missed the late-rendered Cancel link | live cancel | waits up to 20 s | Fixed |
-| 11 | Medium | "Reno16" never matched a search for "reno 16" (backend + frontend) | live acceptance | same word / number split for titles | Fixed |
-| 12 | Medium | Flipkart "Minutes" (Set Location) surfaced as "no card option" | live card check | explicit stop with reason | Fixed (store limit remains) |
-| 13 | Medium | Legacy order import ran into a custom test DB (copied real order rows into a temp file) | E2E | import only into the app's own DB | Fixed |
-| 14 | Medium | Duplicate legacy order CSV in `~/.sale-fox` | audit | write removed, file archived | Fixed |
-| 15 | Low | Store Health said "page layout may have changed" when a store just lacks the item | audit | status model (NO_MATCH vs PARSE_ERROR) | Fixed (registry); Store Health text still older wording, see open #2 |
-| 16 | Low | Amazon cancel picked the search-category dropdown; checkbox not ticked | live cancel (6 Dec) | reason select by option value; JS tick | Fixed |
-| 18 | Medium | Login mode served the dashboard page without login (API was protected) | Docker validation | pages redirect to /login | Fixed |
-| 19 | Low | Bulk form said "1 real orders"; card header overlapped text | evidence review | singular/plural + spacing | Fixed |
-| 17 | Low | Price-jump not checked (₹899 listed → ₹1,198 checkout) | live run | price_jump block + warning | Fixed |
+(Earlier hardening bugs of 6–7 Dec are listed in `CHANGES.md`.)
 
-## Open
-| # | Severity | Issue | Plan |
-|---|---|---|---|
-| 1 | Low | 9 lint warnings (unused variables, setState in effect, missing hook deps) | clean up; no user-visible bug found |
-| 2 | Low | Store Health page reasons use the older wording | reuse the registry status model |
-| 3 | Info | Mi returns one "from" price per model (variants on the product page) | read variant prices from the product page |
-| 4 | Info | Amazon showed no UPI option for the tested account / order | re-check on other items / accounts |
+| # | Store | Bug | Impact | Fix (code) |
+|---|---|---|---|---|
+| 1 | Croma | Net-banking bank tile starts the payment; a direct probe click created a "Payment Pending" order | unpaid order (lapsed) | `review_guard.confirm_final` before the tile |
+| 2 | Amazon | Coordinate click missed the button but was reported as clicked; watcher then said "paid" | false success messages (nothing placed) | point-on-target check; guard reads overlay buttons; `upi_watch` needs a page change |
+| 3 | Amazon | UPI "Scan and Pay" creates the order first; a thank-you page with a QR was read as paid | false "Confirmed" | QR on screen / "complete / revise your payment" never paid |
+| 4 | JioMart | Scheduled-delivery cart has "Pay cash on delivery" (places the order) + "Confirm payment by cash on delivery?" | order not placed / unguarded click | `_jiomart_scheduled_cart`: approval first, then Proceed |
+| 5 | JioMart | Approval total showed "MRP Total ₹1,199" instead of ₹199 | wrong amount approved | `review_guard._TOTAL_JS`: "to pay", line-start "Total"; payment step's total first |
+| 6 | JioMart | Order number read from hidden HTML ("659000396728516z"); real one `JM…` in the URL | wrong order ID | visible text + success URL; `JM` format |
+| 7 | Reliance | Pay Now click lost when the page redrew during the approval pause | payment page never opened | approve first, then fresh lookup + click (max 2) |
+| 8 | Reliance | Delivery to the PIN checked only after Pay Now | unclear error | store's message reported |
+| 9 | Dashboard | Polling stopped 25 s after a run; a new run / bulk order 2 never showed its approval bar | bulk stuck | stop timer per poll; keep polling while a batch runs |
+| 10 | Amazon | "Place your order" / "Pay with Net Banking" appear late on profile 2 | run failed | wait up to 12 s |
+| 11 | Reliance | Second order: product page buttons slow | run failed | wait up to 8 s for Buy Now / Add to Cart |
+| 12 | Flipkart | Cancel steps appeared slowly ("reason form did not open"); a browser session dropped | cancel failed once | wait for each step; one automatic retry with a fresh session |
+| 13 | Flipkart | No net banking for some low-value orders | unclear error | store's reason reported |
+| 14 | All | Recording script mistakes (Mac select-all, profile ticks, run-start race) | wrong bulk plan attempted (stopped by the total check) | script fixes + on-screen plan verification before Start |
+
+Tests added: `test_module4.py` (confirm_final, hard click, card check, net banking, cancel retry, order IDs),
+`test_upi_watch.py` (Amazon QR / failure cases), `test_order_tracking.py` (JioMart / Croma / Reliance readers).

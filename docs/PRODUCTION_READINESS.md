@@ -1,26 +1,17 @@
-# Production-readiness checklist (7 Dec 2026)
-Scope: single-operator local deployment (ADR-001).
+# Production-readiness checklist (updated 9 Dec 2026)
 
-| Area | Item | Status | Evidence |
-|---|---|---|---|
-| Security | API auth (token / cookie), Host / Origin / CORS, rate limits | ✅ | test_security (18), live 401 / 403 / 421 |
-| Security | Login-required mode redirects pages and protects the API | ✅ | test_security; Docker validation |
-| Security | Secrets git-ignored; no card / OTP / password storage | ✅ | `.gitignore`, `git check-ignore` |
-| Security | Personal data masked in API / UI; reveal audited | ✅ | test_orders, screenshot 10 |
-| Security | Container non-root, read-only, caps dropped | ✅ | Docker validation |
-| Safety | Human approval with one-time nonce; price-jump block; bot never pays | ✅ | test_review_guard, live boundary runs |
-| Data | SQLite WAL + migrations + backup command | ✅ | DATABASE_MIGRATION |
-| Data | Scheduled backups | ⚠️ manual | roadmap 4 |
-| Reliability | Bulk idempotency, reconciliation, restart recovery | ✅ | test_bulk_state, live bulk test |
-| Reliability | Production WSGI server | ✅ Docker (waitress); host uses the Flask server bound to 127.0.0.1 | – |
-| Data integrity | Live prices only, status + provenance | ✅ | SCRAPER_INTEGRATION_REPORT |
-| Testing | Unit / API / DB / security / E2E all green | ✅ | 197 run, 0 failed; E2E 9 / 9 |
-| Testing | Live checkout on every ordering store | ⚠️ Flipkart + Amazon only | KNOWN_ISSUES 4–5 |
-| Observability | Logs, request_id on errors, audit log | ✅ basic | – |
-| Observability | Alerting on store breakage | ⚠️ Store Health page only | roadmap 7 |
-| Docs | HLD / LLD / API / DB / deployment / security / test docs | ✅ | `docs/` |
-| Ops | Deployment validated (host + Docker) | ✅ | DEPLOYMENT_GUIDE |
-
-**Verdict:**
-- **Ready** for supervised use by the operator on this Mac for search, comparison, alerts, order tracking and Flipkart / Amazon ordering with approval.
-- **Not yet ready** for unattended bulk ordering on JioMart / Reliance / Samsung / Croma (needs supervised live runs), or for remote / multi-user access.
+| Area | Status | Evidence / gap |
+|---|---|---|
+| Final-step approval on every order and payment step | ✅ | review guard + `confirm_final`; 259 tests; live on all 5 stores |
+| Truthful results (no false "Confirmed" / "Cancelled") | ✅ | payment watcher rules, order-ID reading, store-verified cancel (9 Dec fixes) |
+| Real orders end to end | 🟡 | COD on Amazon / Flipkart / JioMart; UPI on Croma; card / net banking / Reliance not yet |
+| Bulk with rotation, pause / resume / cancel, restart-safe | ✅ | real on 3 stores, rehearsal on 5; state machine tests |
+| Tracking and cancel | ✅ / 🟡 | tracking on 5 stores; dashboard cancel on 4 (fresh JioMart / Croma cancel from the UI pending) |
+| Security (token, cookie, Host / Origin, CORS, rate limits, safe errors) | ✅ | `test_security.py` 18 / 18 |
+| Personal data | ✅ | masked in the UI, audit on reveal; never committed; sanitized public repo; recordings local only |
+| Backups / migrations | ✅ | `db.py backup`, versioned migrations |
+| Monitoring | 🟡 | store health every 6 h + alerts in the dashboard; no external alerting (SMTP not configured) |
+| Deployment | 🟡 | runs on the operator's Mac; Docker for API only; remote hosting not decided |
+| Accounts | 🟡 | Amazon 2, Flipkart 5, JioMart 2, Croma 2, Reliance 1 |
+| GST | 🟡 | Flipkart, JioMart, Croma ✅; Reliance blocked by its own check; Amazon needs Business |
+| Documentation | ✅ | HLD, LLD, design, API (generated), store integrations, database (generated), dev guide, status |

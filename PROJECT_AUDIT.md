@@ -1,5 +1,7 @@
 # PROJECT AUDIT: Sale-Fox E-Commerce Price Scraper & Bulk Purchasing Gateway
 
+> **Historical document** (6 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), design: [HLD](docs/HLD.md) / [LLD](docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 **Audited:** 6 Dec 2026, 22:55–23:20 IST, by running the app and its tests on this Mac. The PRD source is `Product Requirements Document (PRD).docx`.
 
 **Rule used:** a feature is marked as working only if it was executed and its result checked against the store's own page today. Anything known only from reading the code is labelled *code only*.

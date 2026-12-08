@@ -1,27 +1,15 @@
-# Database migration (CSV / JSON → SQLite): 7 Dec 2026
+# Database migration (updated 9 Dec 2026)
 
-## Plan (executed)
-1. **Back up the legacy files:**
-   - `backups/original/orders_before_sqlite.csv`;
-   - `backups/original/price_watch_before_sqlite/`;
-   - `backups/original/order_log.before_sqlite.py`.
-2. **Create the schema:** `db.py` migration v1 (`python db.py migrate`).
-3. **Import once (idempotent):**
-   - `data/orders/orders.csv` → `orders`;
-   - `data/price_watch/watchlist.json` → `price_watches`;
-   - `alerts.json` → `notifications`;
-   - recorded as `audit_log.action = 'legacy_import'` with counts. A second run is a no-op.
-4. **Switch the code:** `order_log.append_order / read_orders / update_order / export_csv_text` now read and write SQLite, with the same signatures and row format, so the API, the dashboard, tracking and cancel are unchanged.
-5. **Legacy files are NOT deleted or modified:** they remain as history next to the database.
+Storage moved from CSV / JSON files to one SQLite database on 7 Dec 2026 (`db.py`, `data/salefox.sqlite3`,
+`SALEFOX_DB`). WAL mode, foreign keys on.
 
-## Result
-| Item | Count |
-|---|---|
-| Orders imported | **100** (all rows of `orders.csv`, = 101 lines − header) |
-| Watches / notifications imported | 0 / 0 (none were configured) |
-| Real-DB orders after the full test suite | 100 (tests use their own temp DB, see below) |
-
-## Rules
-- **New migrations** are appended to `db.MIGRATIONS` (never edit an applied one). Each runs in one transaction; failures roll back.
-- **Tests:** a test that sets `AUTOMATION_ORDERS_LOG` gets its own database next to that file (`<file>.sqlite3`); `tests_support.reset_order_store()` removes it. The real database is never touched by tests (checked: still 100 rows after a full run).
-- **Rollback:** stop the app; restore `automation/order_log.py` from `backups/original/order_log.before_sqlite.py`; the CSV in `data/orders/` is still the pre-migration history.
+- **Migrations:** numbered SQL blocks in `db.py` `MIGRATIONS`, applied in order at start-up and recorded in
+  `schema_version`. Migration 1 creates the 13 tables; migration 2 adds price-watch fields (`watch_key`, `query`,
+  `first_price`, `lowest_price`, `in_stock`, `last_error`, …). Full schema: [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+- **Legacy import:** the old order CSV and price-watch JSON were imported once (`audit_log` action `legacy_import`);
+  imported orders have no event history.
+- **Commands:** `.venv/bin/python db.py migrate` (apply pending), `.venv/bin/python db.py backup`
+  (→ `data/backups/salefox-<time>.sqlite3`).
+- **Upgrade procedure:** stop the app (no checkout / bulk running) → backup → update code → migrate → start.
+- **Not in the database:** order tracking cache (`data/orders/tracking.json`), GST checks (`data/gst_checks.json`),
+  store health (`data/store_health/`), accounts (`accounts.json`) — all git-ignored.

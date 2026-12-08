@@ -1,19 +1,18 @@
-# Regression report: full suite after each phase (7 Dec 2026)
+# Regression report — 9 Dec 2026
 
-| After phase | Tests run | Pass | Fail | Skip | Notes |
-|---|---|---|---|---|---|
-| Baseline (Phase 1) | 140 | 139 | 1 | 0 | Xiaomi catalogue test (pre-existing) |
-| 2 Security | 158 | 157 | 1 | 0 | +18 security tests; same pre-existing failure |
-| 3 Data integrity | 167 | 166 | 0 | 1 | Xiaomi test replaced; first fully green; 1 live skip |
-| 4–5 Comparison / purchasing | 167 | 166 | 0 | 1 | 2 expectations updated for intended changes (Net Banking in method list; UPI ID optional) |
-| 6 + 9 DB / bulk | 179 | 178 | 0 | 1 | order-log tests isolated per DB; 1 expectation updated (clicked-unconfirmed → requires_review) |
-| 7–8 Alerts / orders | 188 | 187 | 0 | 1 | +PII / events tests; security test patch target updated |
-| 10–11 QA | 197 (+9 E2E) | 187 + 9 | 0 | 10 (9 E2E run separately) | E2E 9 / 9 |
+The full backend suite was run after every fix made during the 8–9 Dec live runs; it never stayed red.
 
-**Every expectation change above was an intended behaviour change, recorded in CHANGELOG.md.**
+| Point | Tests | Result |
+|---|---|---|
+| 7 Dec (end of hardening) | 197 | OK |
+| 8 Dec, GST module 2 + UPI QR hand-off | 228 → 242 | OK |
+| 8 Dec, order tracking (JioMart / Croma / Reliance) | 242 | OK |
+| 8 Dec, cards + net banking, approval-guard fixes | 254 | OK |
+| 9 Dec, recording fixes (JioMart COD cart, totals, order IDs, Reliance Pay Now, payment watcher, polling) | 257 | OK |
+| 9 Dec, dashboard cancel JioMart / Croma, retries, Amazon / Reliance waits | **259** | **OK** (12 skipped) |
+| 9 Dec, dashboard E2E | 11 | OK |
+| 9 Dec, GitHub CI on the published copy | – | success |
 
-Two tests were **rewritten** because the behaviour they tested was removed on purpose:
-- `test_xiaomi_adapter_uses_existing_catalog_without_network`: expected an offline catalogue (none existed). Now `test_xiaomi_adapter_runs_live_store_parser` (recorded Mi response, provenance checked).
-- `test_order_log_batch_column_and_old_header_kept`: checked CSV rotation on a header change. Orders now live in SQLite, so it checks that the legacy CSV is imported and kept.
-
-No other test was deleted or relaxed. Live re-checks after each phase are listed in DEVELOPMENT_LOG.md.
+Tests changed because behaviour changed on purpose (each noted in the test): JioMart / Reliance / Croma GST accepted
+(was refused); Croma cancellable (was "not supported"); Amazon thank-you page with a QR on screen is not "paid";
+order-confirmation reads visible text instead of raw HTML.

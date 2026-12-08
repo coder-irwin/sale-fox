@@ -1,4 +1,4 @@
-# Security review (Phase 2): 6 Dec 2026
+# Security review (Phase 2: 6 Dec 2026; updated 9 Dec 2026)
 
 Scope: the Flask API (`sale-fox-backend-main/app.py` + per-store automation blueprints), the dashboard, local tools, secrets in the repository. Implementation: `sale-fox-backend-main/security.py`. Tests: `test_security.py` (18 tests, all pass) plus live checks against the running app.
 
@@ -83,3 +83,16 @@ The dashboard in Chrome receives the session cookie (HttpOnly, Strict); search (
 - Chrome profiles in `~/.sale-fox/chrome-profiles` hold store sessions. Anyone with this Mac account can use them; protect the macOS account (FileVault, screen lock).
 - `creds.txt` still exists on disk (ignored). Recommended: move it to a password manager and delete the file.
 - Personal data is still shown unmasked on the Orders page (Phase 8 adds masking).
+
+
+## 4. Updates 8–9 Dec 2026 (checkout safety found in live runs)
+| # | Finding | Fix | Verified |
+|---|---|---|---|
+| S10 | A probe with a direct browser session (no approval guard) clicked Croma's net-banking bank tile; the tile itself starts payment ("Payment Pending" order, nothing paid, lapsed) | `review_guard.confirm_final` before such clicks; operating rule: probes never click on payment pages | Croma bank tile pauses at "Pay with Net Banking · <bank>" |
+| S11 | A coordinate click whose point was off the button hit nothing but was reported as clicked (Amazon) | the element under the point must be the target, else an element click that the guard inspects; guard reads text-less overlay buttons (aria-labelledby / `.a-button`) | `test_module4.HardClickTests`; Amazon net banking pauses correctly |
+| S12 | Payment watcher reported "paid" on Amazon's checkout small print and on a thank-you page that still showed the QR | QR on screen / "complete / revise your payment" never paid; success only after leaving the checkout page | `test_upi_watch` (Amazon cases) |
+| S13 | Approval bar showed the struck-through "MRP Total" (₹1,199) instead of the amount charged (₹199) | the payment step's own total first; "to pay" and line-start "Total" only | live JioMart run shows ₹199 |
+| S14 | Order number read from hidden page code | visible text + success URL only | `OrderIdReadingTests` |
+| S15 | New screen recordings and evidence screenshots show real phones / addresses / GSTINs | `.gitignore` excludes `analysis/recordings/`, evidence images and videos; `tools/publish_github.py` masks identifiers and refuses to push when any remain (it stopped a 9 Dec push over two address lines) | publish dry run + push 9 Dec; CI secrets-guard success |
+
+`test_security.py` 18 / 18 still pass (9 Dec).

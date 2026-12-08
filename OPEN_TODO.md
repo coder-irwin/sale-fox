@@ -1,5 +1,7 @@
 # Open to-do: path to 100% of the PRD (7 Dec 2026, 20:45)
 
+> **Historical document** (7 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), design: [HLD](docs/HLD.md) / [LLD](docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 Sources merged: PRD, `MASTER_TODO.md` (open rows), `docs/KNOWN_ISSUES.md`, today's live tests.
 
 **Owner key:**

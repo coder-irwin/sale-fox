@@ -1,5 +1,7 @@
 # Morning report: 6 Dec 2026
 
+> **Historical document** (6 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), design: [HLD](docs/HLD.md) / [LLD](docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 All work is local (no GitHub / cloud). **No real order was placed; no checkout was run.** Details per step: `CHANGES.md` (Steps 16-19). App: http://127.0.0.1:5077 (`./tools/run_app.sh`).
 
 ## What you asked for → what's done (verified)

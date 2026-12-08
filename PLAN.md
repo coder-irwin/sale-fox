@@ -1,5 +1,7 @@
 # Sale-Fox E-Comm Gateway: Audit and 12-Hour Plan
 
+> **Historical document** (6 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), design: [HLD](docs/HLD.md) / [LLD](docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 Written 2026-12-05 (Sat), about 19:45. Showcase is Monday 2026-12-07.
 Showcase stores: **Amazon, Flipkart, Reliance Digital, JioMart, Croma**.
 

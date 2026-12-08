@@ -1,28 +1,26 @@
-# Bulk purchasing test results: 7 Dec 2026
+# Bulk purchasing test results — 9 Dec 2026
 
-## Automated (fake order runs: no store contacted, nothing ordered)
-`test_bulk.py` (11) + `test_bulk_state.py` (12): **23 / 23 pass**.
+## Automated (`test_bulk.py` 11, `test_bulk_state.py` 14, plus bulk cases in `test_upi_watch.py`) — all OK
+Plan splitting and profile rotation; API rules (busy, bad / unconfirmed requests, auth); stop before / during an order;
+pause / resume; recoverable failures retried, non-recoverable not; an unknown outcome after approval never retried;
+rerun never places a confirmed unit again; restart recovery and review; rehearsal visits every profile and orders
+nothing; UPI: paid → continues by itself, not paid → FAILED and the batch pauses.
 
-| Test | What it proves |
-|---|---|
-| plan splits / rotates | 100/10 → 10 orders; 25/10 → 10, 10, 5; accounts rotate |
-| all confirmed | every unit CONFIRMED with an Order ID; idempotency keys `<job>:<n>` |
-| recoverable failure before submission | retried once (attempts = 2), then confirmed |
-| non-recoverable failure | not retried; batch "failed"; remaining units stay PENDING |
-| unknown outcome after approval | REQUIRES_REVIEW, **never retried**; batch "requires_review" |
-| rerun of the same job | confirmed unit skipped (no second order) |
-| reconciliation | a unit already confirmed in the order log is marked CONFIRMED without running |
-| pause → resume | waits in "paused" with no order started; completes after resume |
-| cancel | all remaining units CANCELLED |
-| restart recovery + review | AWAITING_APPROVAL → PENDING, APPROVED → REQUIRES_REVIEW, job paused; review "not_placed" → PENDING; review refused for non-review units |
-| API | pause / resume without a job → 409; jobs list; review validation; all bulk routes need auth (401) |
+## Live, real orders (cash on delivery; all cancelled afterwards, verified on the stores)
+| Store | Plan | Result |
+|---|---|---|
+| Flipkart | 2 units · 1 per order · profiles 2 → 3 | 2 orders confirmed (₹159 each); each approval shown in the order window |
+| Amazon | profile 1, then profile 2 | 2 orders confirmed (₹206 each) |
+| JioMart | profile 1, then profile 2 | 2 orders confirmed (₹199 each) |
 
-## Live (real Flipkart checkout, **no approval given, nothing ordered**): 7 Dec 08:55
-`logs/bulk_live_test.txt`:
-1. `bulk/start` 2 units × 1 (Samsung Galaxy F07, Flipkart ID 3, COD) → 202.
-2. Unit 1 reached the approval pause: **"Place Order ₹12,197"**.
-3. `bulk/pause` then `/stop` on the waiting order: job **paused**, unit 1 back to **PENDING** ("not submitted, will run on resume").
-4. `bulk/stop` (cancel): job **stopped**, units **CANCELLED, CANCELLED**, orders_done 0.
+## Live rehearsals (nothing ordered)
+| Store | Plan | Final step reached |
+|---|---|---|
+| Amazon | profiles 1 → 2 | Place your order (₹157), both |
+| Flipkart | profiles 2 → 3 | Place Order (₹159), both |
+| JioMart | profiles 1 → 2 | Pay cash on delivery (₹199), both |
+| Croma | profiles 1 → 2 | Generate QR Code (₹218), both |
+| Reliance Digital | 2 orders on profile 1 | Pay Now (₹199), both |
 
-## Not yet run live
-- A bulk run where each order is approved (real orders) needs the owner's explicit approval per order. Pending authorization; the workflow is ready.
+Found and fixed on the way: order 2's approval bar did not appear in the UI (polling stopped 25 s after order 1) —
+the UI now keeps polling while a batch runs.

@@ -1,5 +1,7 @@
 # MASTER TODO: PRD gap analysis (6 Dec 2026, from PROJECT_AUDIT.md)
 
+> **Historical document** (6–7 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), design: [HLD](docs/HLD.md) / [LLD](docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 **Status meanings** (since Phase 1 of the master execution plan):
 - COMPLETED = verified by execution.
 - IN_PROGRESS.

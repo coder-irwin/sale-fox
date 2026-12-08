@@ -1,7 +1,8 @@
-# Deployment guide (7 Dec 2026)
+# Deployment guide (updated 9 Dec 2026)
 
 ## Option A: full system on the operator's Mac (recommended; needed for checkout)
-**Requirements:** macOS, Python 3.12+, Node 20+, Google Chrome.
+**Requirements:** macOS, Python 3.12+ (developed on 3.14), Node 20+, Google Chrome; a second screen is optional
+(visible store windows for bank login / OTP open at `AUTOMATION_WINDOW_POSITION`).
 ```bash
 cd "ecommerce-gateway/sale-fox-backend-main"
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -20,7 +21,11 @@ cp ../.env.example .env           # optional; the app loads sale-fox-backend-mai
 **Operation:**
 - **Backup:** `.venv/bin/python db.py backup` → `data/backups/salefox-<time>.sqlite3`. Schedule it daily, e.g. with a `launchd` / `cron` entry.
 - **Upgrade:** stop the app → backup → replace code → `.venv/bin/python db.py migrate` → start.
-- **Logs:** `logs/` + the app's console output; checkout screenshots in `data/`.
+- **Logs:** `logs/backend.log` + console output; rehearsal / evidence screenshots in `analysis/evidence/<date>/` (never published).
+- **Restart:** first check that no checkout or bulk job is running (`/api/automation/<store>/status`, `bulk_jobs` with
+  status running / paused); `tools/run_app.sh` rebuilds the UI and restarts Flask.
+- **run_app.sh defaults:** background (headless) store browsers, visible windows on the second screen only for bank
+  login / OTP / manual login, OTP and login waits 900 s, all 5 ordering stores enabled.
 
 ## Option B: Docker (API, dashboard, search, comparison, price alerts)
 ```bash

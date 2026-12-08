@@ -1,5 +1,12 @@
 # Change log (local only, no GitHub/cloud)
 
+## 2026-12-09
+- Recording with real orders on the 5 stores; live fixes (JioMart COD cart + confirm, approval total, order IDs,
+  Reliance Pay Now, Amazon UPI false paid, UI polling for new runs / bulk order 2, late buttons, Flipkart cancel timing).
+- Dashboard cancel for JioMart and Croma; one automatic cancel retry; JioMart tracking of JM… orders.
+- Documentation rewritten from the code; API table and database schema generated (`tools/gen_api_doc.py`, `db.py`).
+- Recordings and evidence screenshots excluded from publishing; sanitized publish + CI success.
+
 Working copy: `ecommerce-gateway/` (unzipped from client's `ecommerce-gateway.zip`, which stays untouched as the pristine original).
 Originals of every edited file are in `backups/original/`.
 

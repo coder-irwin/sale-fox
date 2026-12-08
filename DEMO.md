@@ -1,5 +1,7 @@
 # Monday showcase: demo guide
 
+> **Historical document** (7 Dec 2026). It records the state at that time and is kept for history. Current state: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), design: [HLD](docs/HLD.md) / [LLD](docs/LLD.md), open items: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+
 Everything runs locally on this Mac. **Checkout places REAL orders**: read section 4 before the demo.
 
 ---

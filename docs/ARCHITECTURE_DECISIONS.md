@@ -55,3 +55,34 @@
 - **Status:** accepted (inherited, kept).
 - **Context:** the existing engines and Chrome profiles were built on Selenium + DevTools ports; Playwright is only listed in requirements.
 - **Decision:** keep Selenium; use the same driver for the E2E tests (no new dependency).
+
+## ADR-009: Approval guard also on clicks without "pay" wording (9 Dec 2026)
+- **Status:** accepted.
+- **Context:** Croma's net-banking bank tile, JioMart's cart "Pay cash on delivery" and Reliance's "Pay Now" start the
+  payment or place the order although the guard's text match does not see a "place order / pay ₹" button there (the
+  cart page is exempt). A probe click on Croma's bank tile created a "Payment Pending" order (8 Dec).
+- **Decision:** `review_guard.confirm_final(driver, label)` pauses for approval explicitly before such clicks; the store
+  code calls it, then looks the button up again and clicks once (Reliance: at most a second click if the page did not react).
+
+## ADR-010: Payment watcher reads the store page, never a payment API (9 Dec 2026)
+- **Status:** accepted.
+- **Context:** the stores give no payment callback to us; UPI / bank / card payments happen on the store's or bank's page.
+- **Decision:** `upi_watch` watches the store page after approval (QR → our UI; paid / failed / expired by page wording and
+  URL). A QR on screen or "complete / revise your payment" is never "paid" (Amazon creates the order before payment);
+  success needs a success URL or success wording after leaving the checkout page. Paid → order Confirmed; bulk continues.
+
+## ADR-011: A real window only when a person must act (9 Dec 2026)
+- **Status:** accepted.
+- **Context:** background runs are headless; a bank login or card OTP cannot be typed into a headless browser.
+- **Decision:** `begin_run` opens a visible window (second screen) for net banking, cards and EMI; card checks and rehearsals
+  stay headless.
+
+## ADR-012: Cancel from the dashboard, verified on the store (9 Dec 2026)
+- **Status:** accepted.
+- **Decision:** `order_cancel.CANCELLERS` runs each store's own cancel flow (Flipkart, Amazon, JioMart, Croma) in the order's
+  own profile, marks the row Cancelled only when the store page says so, and retries once with a fresh browser session.
+
+## ADR-013: Documentation generated from code where possible (9 Dec 2026)
+- **Status:** accepted.
+- **Decision:** the API endpoint table (`tools/gen_api_doc.py`) and the database schema (`docs/DATABASE_DESIGN.md`) are
+  generated from the route decorators and `db.py`, so they cannot drift from the code.

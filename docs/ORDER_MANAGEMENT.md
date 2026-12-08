@@ -1,42 +1,28 @@
-# Order management (Phase 8)
+# Order management (updated 9 Dec 2026)
 
-**Orders page (dashboard → Orders)**: every checkout run (confirmed, waiting, not placed, failed, stopped, card check, COD not available), stored in SQLite (`orders` + `order_events`).
+Code: `automation/order_log.py`, `db.py` (`orders`, `order_events`), `order_tracking.py`, `order_cancel.py`, UI
+`OrdersPage.jsx`, routes `/api/orders*`.
 
-## Columns
-| Column | Notes |
-|---|---|
-| Time | when the run finished |
-| Platform | Amazon, Flipkart, … |
-| Account | profile number (customer account reference) |
-| Email ID | login ID; **masked** in the summary (`jk***@rediffmail.com`, `80******45`) |
-| GST | GSTIN used on the order |
-| Address | **masked** in the summary (first words + PIN) |
-| Product | links to the product page |
-| Qty | units in that order |
-| Unit price / Total | **the store's own final payable amount** read at the approval pause (new orders); "—" for older orders: never back-filled or estimated |
-| Payment | cod / upi / netbanking / cards |
-| Order ID | read from the store's My Orders |
-| Status | Confirmed, Cancelled, Cancellation requested, Awaiting UPI payment, Awaiting bank login, COD not available, Card check passed, Not placed, Failed, Stopped |
-| Tracking (live) | stage + detail + time read from My Orders (every 3 h or "Refresh tracking") |
-| Details | failure reason / store message |
-| Cancel / manage | Cancel order → Confirm cancel (Flipkart, Amazon); the result is verified on the store |
+## Order log
+- Every checkout run is one row: store, profile, login ID (masked in the UI), GSTIN, delivery address (masked), product,
+  quantity, payment method, store order ID, status, status title, details, card last 4, bulk batch, unit price, total
+  (the store's own total read at the approval pause).
+- Statuses: Confirmed, Awaiting confirmation, Awaiting UPI payment, Awaiting bank login, Not placed, Stopped, Failed,
+  Cancelled, Cancellation requested, COD not available, Card check passed.
+- Every change is an `order_events` row (`GET /api/orders/<id>/events`). `?reveal=1` shows personal data in full and is
+  written to the audit log.
+- Order numbers are read from visible page text or the success URL: Flipkart `OD…`, Amazon `123-1234567-1234567`,
+  Croma `SOA…` / `EC…`, JioMart `JM…` / 17 digits + letter; an "Order ID:" label fallback for other stores.
 
-## Features
-- **Filter:** platform, status, "Placed orders only", free-text search, **date range** (From / To).
-- **Sort:** click any column header (toggle ▲ / ▼).
-- **Pagination:** 50 rows per page with Prev / Next.
-- **Order detail:** click the row number to see all fields and the **event history** (`GET /api/orders/<row_id>/events`: recorded, Order ID found, cancelled…).
-- **Export:** "Export to Excel (CSV)" (`/api/orders/export.csv`); spreadsheet formulas are neutralised.
+## Tracking
+Every 3 h and on "Refresh tracking": each profile's My Orders (Amazon, Flipkart, JioMart, Croma, Reliance) → stage
+(Placed, Shipped, Out for delivery, Delivered, Cancelled, Refunded, Returned, Payment pending, Payment failed) + the
+store's status line. A cancellation by the store or seller updates the row.
 
-## Personal-data protection
-- **Summary view:** `GET /api/orders` masks login IDs, addresses and phone numbers in details.
-- **Full values:** "Show personal data" → `GET /api/orders?reveal=1`, written to `audit_log` (`orders_reveal_pii`).
-- **Access:** every orders route needs the API token or the dashboard session (SECURITY_REVIEW.md); exported CSV files contain personal data, so keep them on this machine.
-- **Never shown:** passwords, OTPs and card numbers are not stored. Bank / UPI secrets never reach the app.
+## Cancel from the dashboard
+"Cancel order → Confirm cancel on <store>" for Confirmed rows on Flipkart, Amazon, JioMart, Croma. The store's own flow
+runs in the order's profile; the row says Cancelled only when the store page does; one automatic retry. Reliance:
+cancel on the store (link on the row).
 
-## Verified (7 Dec, live app)
-- 101 rows → 3 pages;
-- masked emails / phones;
-- sort by Platform;
-- detail panel with history;
-- tests `OrdersPiiAndEventsTests` (masking, reveal, totals, events) pass.
+## Export
+`GET /api/orders/export.csv` (formula-safe cells).

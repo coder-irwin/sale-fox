@@ -1,19 +1,19 @@
-# Development roadmap (after 7 Dec 2026)
+# Development roadmap (after 9 Dec 2026)
 
-## Next (1–2 weeks)
-1. Supervised live checkout on JioMart, Reliance, Samsung, Croma (one COD order each, cancelled), then enable Croma.
-2. Amazon UPI re-check on other items / accounts; Flipkart / Amazon card flow with a real card typed by the operator (bot stops at the form).
-3. Owner inputs: delivery address, Client Co B GST mapping, Flipkart ID 4 PIN, SMTP → enable email alerts.
-4. Daily DB backup schedule (`db.py backup`) + log rotation.
+## Now (needs the owner, ~30 min)
+1. One small real UPI payment with the app watching → proves paid detection + bulk auto-continue.
+2. Reliance account 2 (OTP) → Reliance bulk rotation.
+3. A fresh test order cancelled from the dashboard on JioMart and Croma.
 
-## Soon (1 month)
-5. Bank offers for official stores (Apple, Samsung, vivo, OPPO, Mi).
-6. Price history chart (data already in `price_observations`).
-7. Store Health uses the registry status model; per-store success rates.
-8. WhatsApp / SMS alerts (needs a WhatsApp Business account).
-9. Amazon Business account flow (GST invoices at scale).
+## Next (needs the client)
+4. GSTIN + business name per account; Amazon Business login (Amazon GST).
+5. More Amazon accounts (one mobile number each) for wider rotation.
+6. First real bulk products and quantities → tune per-store limits.
 
-## Later
-10. Multi-user roles (operator / viewer) if more people use it; per-user audit.
-11. Postgres if several machines must share data (only `db.py` changes).
-12. Remote access behind TLS + login (DEPLOYMENT_GUIDE "Remote access").
+## Then (engineering)
+7. Supervised real card and net-banking payment per store (person enters OTP / bank login).
+8. First real Reliance order → confirm My Orders layout and order-number shape; add Reliance dashboard cancel.
+9. Retry Reliance GST when its check works again.
+10. Offers gaps: Apple pop-up cashback, JioMart signed-out offer, Mi variant prices.
+11. Hosting decision (TLS reverse proxy + login), SMTP alerts, optional WhatsApp / SMS.
+12. Brand-store ordering (Samsung, Apple, vivo) once accounts exist.
