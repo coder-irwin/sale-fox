@@ -45,7 +45,7 @@ def fake_run_scraper(slug, payload, progress_callback=None):
     return [dict(p) for p in FIXTURES.get(slug, [])]
 
 
-def fake_breakdown(store, url, listed=None, full_amazon_offers=True):
+def fake_breakdown(store, url, listed=None, full_amazon_offers=True, refresh=False):
     return {"store": store, "url": url, "listed": listed, "fetched_at": "2026-12-07 09:00:00", "source": "mocked",
             "offers": [{"bank": "HDFC", "card": "Credit Card", "kind": "instant", "saving": 1000.0, "price_after": (listed or 0) - 1000,
                         "applicable": True, "note": None, "text": "₹1,000 off (mocked)", "eligibility": "only when paying with HDFC Credit Card"}],
@@ -184,7 +184,7 @@ class DashboardE2E(unittest.TestCase):
                      if (c && /flipkart/i.test(c.innerText)) { b.click(); return; } }""")
         try:
             self.wait("return document.body.innerText.includes('Final step reached')", 20)
-            self.assertIn("Approve & place order", self.js("return document.body.innerText"))
+            self.assertIn("Approve and place order", self.js("return document.body.innerText"))
         finally:
             with eng.lock:
                 eng.state.clear()
