@@ -781,7 +781,7 @@ export function getSearchHistory() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
+  } catch {
     return [];
   }
 }
@@ -818,7 +818,7 @@ export function saveSearchQuery(queryText, appliedFilters = {}) {
     const updated = [newItem, ...filtered].slice(0, 15);
     localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated));
     return updated;
-  } catch (err) {
+  } catch {
     return getSearchHistory();
   }
 }

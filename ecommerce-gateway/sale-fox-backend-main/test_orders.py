@@ -37,10 +37,10 @@ class OrderLogTests(unittest.TestCase):
         # 7 Dec 2026: Amazon created no new order, yet the bot reported the earlier order's ID as "confirmed" twice
         engine = self._engine()
         with patch("unified_automation.dispatch_order_email", return_value=(False, "email off")):
-            engine.finish_flow(True, "Order Confirmed (Cash on Delivery)", "Amazon order confirmed! Order ID: 404-0000000-0000002.", "COD", "AI+ Pulse 2")
+            engine.finish_flow(True, "Order Confirmed (Cash on Delivery)", "Amazon order confirmed! Order ID: 404-0000000-0000003.", "COD", "AI+ Pulse 2")
             self.assertEqual(engine.state["status"], "completed")
             engine.run_context["recorded"] = False
-            engine.finish_flow(True, "Order Confirmed (Cash on Delivery)", "Amazon order confirmed! Order ID: 404-0000000-0000002.", "COD", "AI+ Pulse 2")
+            engine.finish_flow(True, "Order Confirmed (Cash on Delivery)", "Amazon order confirmed! Order ID: 404-0000000-0000003.", "COD", "AI+ Pulse 2")
         self.assertEqual(engine.state["status"], "awaiting_confirmation")
         self.assertIn("earlier order", engine.state["notification"]["reason"])
         confirmed = [r for r in order_log.read_orders() if r["status"] == "Confirmed"]
@@ -141,7 +141,7 @@ class OrdersPiiAndEventsTests(unittest.TestCase):
 
     def test_event_history_per_order(self):
         row = order_log.append_order({"store": "Amazon", "status": "Awaiting confirmation"})
-        order_log.update_order(row["recorded_at"], "Amazon", {"status": "Confirmed", "order_id": "404-0000000-0000003"})
+        order_log.update_order(row["recorded_at"], "Amazon", {"status": "Confirmed", "order_id": "404-0000000-0000004"})
         row_id = self.client.get("/api/orders").get_json()["orders"][0]["row_id"]
         events = self.client.get(f"/api/orders/{row_id}/events").get_json()["events"]
         self.assertEqual([e["event"] for e in events], ["recorded:Awaiting confirmation", "updated"])
@@ -158,8 +158,8 @@ class OrderUpdateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parent / "data")) as tmp:
             with patch.dict(os.environ, {"AUTOMATION_ORDERS_LOG": os.path.join(tmp, "o.csv")}):
                 row = order_log.append_order({"store": "Flipkart", "status": "Awaiting confirmation", "product_name": "x"})
-                order_log.update_order(row["recorded_at"], "Flipkart", {"order_id": "OD100000000000000005", "status": "Confirmed"})
-                self.assertEqual(read_orders()[0]["order_id"], "OD100000000000000005")
+                order_log.update_order(row["recorded_at"], "Flipkart", {"order_id": "OD100000000000000006", "status": "Confirmed"})
+                self.assertEqual(read_orders()[0]["order_id"], "OD100000000000000006")
                 order_log.update_order(row["recorded_at"], "Flipkart", {"status": "Cancelled"})
                 self.assertEqual(read_orders()[0]["status"], "Cancelled")
                 with self.assertRaises(ValueError):
@@ -176,10 +176,10 @@ class CancelApiTests(unittest.TestCase):
         client = tests_support.use_authed_client(app).test_client()
         with tempfile.TemporaryDirectory(dir=str(Path(__file__).resolve().parent / "data")) as tmp:
             with patch.dict(os.environ, {"AUTOMATION_ORDERS_LOG": os.path.join(tmp, "o.csv")}):
-                ok = order_log.append_order({"store": "Flipkart", "order_id": "OD100000000000000005", "status": "Confirmed", "account": "1"})
+                ok = order_log.append_order({"store": "Flipkart", "order_id": "OD100000000000000006", "status": "Confirmed", "account": "1"})
                 done = order_log.append_order({"store": "Flipkart", "order_id": "OD123456789012345678", "status": "Cancelled", "account": "1",
                                      "recorded_at": "2026-12-06 00:00:01"})
-                croma = order_log.append_order({"store": "Croma", "order_id": "CR12345678", "status": "Confirmed", "recorded_at": "2026-12-06 00:00:02"})
+                croma = order_log.append_order({"store": "Reliance Digital", "order_id": "RD1234567890", "status": "Confirmed", "recorded_at": "2026-12-06 00:00:02"})  # Reliance: no dashboard cancel yet (JioMart / Croma added 9 Dec 2026)
                 none = order_log.append_order({"store": "Amazon", "status": "Failed", "recorded_at": "2026-12-06 00:00:03"})
                 body = lambda r, **x: {"recorded_at": r["recorded_at"], "store": r["store"], **x}
                 self.assertEqual(client.post("/api/orders/cancel", json=body(ok)).status_code, 400)            # no confirm

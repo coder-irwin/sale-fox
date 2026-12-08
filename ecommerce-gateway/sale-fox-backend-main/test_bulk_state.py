@@ -39,7 +39,7 @@ class Runner:
         engine.state["error"] = detail if status == "error" else None
         engine.state["notification"] = {"reason": detail}
         if log_confirmed:
-            order_log.append_order({"store": "Flipkart", "status": "Confirmed", "batch": tag, "order_id": "OD100000000000000005"})
+            order_log.append_order({"store": "Flipkart", "status": "Confirmed", "batch": tag, "order_id": "OD100000000000000006"})
         return status
 
 
@@ -143,6 +143,31 @@ class StateMachineTests(unittest.TestCase):
         batch["_stop"].set()
         t.join(5)
         self.assertEqual([u["status"] for u in bulk_runner.items(batch["id"])], ["SUBMITTED", "SUBMITTED"])
+
+    def test_rehearsal_visits_every_profile_and_orders_nothing(self):
+        # Module 1 (8 Dec 2026): each order runs to its final step, is stopped there, and the batch moves on.
+        import time as _t
+        batch, reqs = make(total=3, accounts=(1, 2, 3))
+        batch["rehearsal"] = True
+        visited = []
+
+        def run(engine, brand_key, req, tag):
+            visited.append(req["account"])
+            engine.state["final_pending"] = {"label": "Place Order", "total": "₹100", "approval_id": "x"}
+            for _ in range(100):  # the order waits at its approval step like the real guard
+                if engine.cancel_event.is_set():
+                    break
+                _t.sleep(0.02)
+            engine.state["final_pending"] = None
+            engine.state["status"] = "cancelled"
+            engine.cancel_event.clear()  # begin_run clears it for the next real order
+            return "cancelled"
+        bulk_runner.run_batch(self.engine, "flipkart", batch, reqs, run_order=run, sleep=lambda s: None)
+        self.assertEqual(visited, [1, 2, 3])
+        self.assertEqual(self.states(batch), ["REHEARSED"] * 3)
+        self.assertEqual(batch["status"], "rehearsed")
+        self.assertFalse(self.engine.final_approved)
+        self.assertEqual(batch["orders_done"], 0)  # nothing counted as ordered
 
     def test_cancel_marks_remaining_units_cancelled(self):
         batch, reqs = make(3)

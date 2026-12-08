@@ -5,7 +5,7 @@ import "./CompareEverywhere.css";
 
 // One click on any product: the same model on all 10 stores, every storage and colour (backend
 // compare_everywhere.py), then every bank / card / cashback / EMI offer and GST for each store's listing.
-const ORDERING = new Set(["flipkart", "amazon"]);
+const ORDERING = new Set(["flipkart", "amazon", "croma", "jiomart", "reliance"]); // the 5 stores with checkout
 const OFFER_STORES = new Set(["flipkart", "amazon", "croma", "jiomart", "reliance"]);
 const STATUS = {
   SUCCESS: "sells this model",
@@ -189,7 +189,7 @@ export default function CompareEverywhere({ product, onClose, onOrder }) {
                             <a className="ce-link" href={r.best.url} target="_blank" rel="noreferrer">Open ↗</a>
                             {ORDERING.has(r.store) && onOrder && (
                               <button type="button" className="ce-order" onClick={() => onOrder({ ...product, name: r.best.title, title: r.best.title, url: r.best.url, price: inr(r.best.price), priceNum: r.best.price, channel: r.store })}>
-                                Order (COD)
+                                Order
                               </button>
                             )}
                           </td>

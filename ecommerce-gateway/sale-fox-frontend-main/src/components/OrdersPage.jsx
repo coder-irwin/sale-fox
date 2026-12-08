@@ -25,6 +25,9 @@ const COLUMNS = [
 const MANAGE_URLS = {
   Flipkart: "https://www.flipkart.com/account/orders",
   Amazon: "https://www.amazon.in/gp/css/order-history",
+  JioMart: "https://www.jiomart.com/profile/orders",
+  Croma: "https://www.croma.com/my-account/orders",
+  "Reliance Digital": "https://www.reliancedigital.in/c/order/tracking",
 };
 
 const STATUS_CLASS = {
@@ -225,7 +228,7 @@ export default function OrdersPage() {
                     ) : c.key === "_manage" ? (
                       o.cancel_state?.state === "running" ? (
                         <small>Cancelling… {o.cancel_state.message}</small>
-                      ) : o.order_id && ["Flipkart", "Amazon"].includes(o.store) && o.status === "Confirmed" ? (
+                      ) : o.order_id && ["Flipkart", "Amazon", "JioMart", "Croma"].includes(o.store) && o.status === "Confirmed" ? (
                         <span>
                           {confirmCancel === o.order_id ? (
                             <>

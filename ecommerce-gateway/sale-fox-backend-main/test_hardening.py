@@ -210,3 +210,31 @@ class NoInventedDataTests(unittest.TestCase):
         from flipkart_scraper import parse_natural_query
         self.assertEqual(parse_natural_query("ai+ pulse 2")["search_keyword"], "AI+ pulse 2")
         self.assertEqual(parse_natural_query("iphone 17")["search_keyword"], "iPhone 17")
+
+
+class SponsoredTitleTests(unittest.TestCase):
+    def test_ad_prefix_removed_before_grouping(self):
+        self.assertEqual(scraper_registry.SPONSORED_PREFIX.sub("", "Sponsored Ad - Samsung Galaxy S25 5G"), "Samsung Galaxy S25 5G")
+        self.assertEqual(scraper_registry.SPONSORED_PREFIX.sub("", "Adidas Runner"), "Adidas Runner")
+
+
+class StopIsNeverSwallowedTests(unittest.TestCase):
+    """8 Dec 2026: after Stop, a Flipkart step swallowed the stop and reported 'Pay was approved and clicked'."""
+
+    def test_click_helper_lets_stop_through(self):
+        from payment_systems.base_payment import BasePaymentSystem
+        from unified_automation import AutomationCancelled
+
+        class Driver:
+            def execute_script(self, *a):
+                raise AutomationCancelled("Stopped by the user at the final step")
+        with self.assertRaises(AutomationCancelled):
+            BasePaymentSystem("X").click_element_hard(Driver(), object())
+
+    def test_stopped_run_is_never_reported_as_paid(self):
+        from unified_automation import AutomationEngine, AutomationCancelled
+        engine = AutomationEngine("Flipkart", "https://www.flipkart.com/", "flipkart_profiles")
+        engine.cancel_event.set()
+        engine.final_approved = False
+        with self.assertRaises(AutomationCancelled):
+            engine.finish_flow(True, "Awaiting UPI approval", "Pay was approved and clicked", "UPI", "x", status="awaiting_upi_qr")

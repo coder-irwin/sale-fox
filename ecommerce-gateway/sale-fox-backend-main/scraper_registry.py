@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 from datetime import datetime
 import logging
+import re
 import sys
 import threading
 from pathlib import Path
@@ -25,6 +26,7 @@ MAX_RELATED = 10        # related (not exact) results kept per store when there 
 MIN_RELATED_SCORE = 0.5  # at least half of the search words must appear in the title
 DATA_DIR = Path(__file__).resolve().parent / "data"
 logger = logging.getLogger("unified-scraper.registry")
+SPONSORED_PREFIX = re.compile(r"^\s*(sponsored(\s+ad)?|ad)\s*[-–:|]\s*", re.I)
 _load_lock = threading.RLock()
 _loaded_classes: dict[str, type] = {}
 
@@ -249,6 +251,10 @@ def run_scraper(
                 product = {**product, "url": f"https://www.amazon.in/dp/{asin}"}
             else:
                 continue
+        for key in ("title", "name"):  # Amazon ad cards: "Sponsored Ad - Samsung Galaxy ..." grouped under their own card
+            value = product.get(key)
+            if isinstance(value, str) and SPONSORED_PREFIX.match(value):
+                product = {**product, key: SPONSORED_PREFIX.sub("", value), "_sponsored": True}
         sane.append(product)
     if isinstance(results, list) and len(sane) != len(results):
         logger.info("%s: dropped %d product(s) with no real price or link", SCRAPERS[slug]["name"], len(results) - len(sane))

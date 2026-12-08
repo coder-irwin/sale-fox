@@ -28,10 +28,13 @@ logger = logging.getLogger("store-health")
 BACKEND_ROOT = Path(__file__).resolve().parent
 STORES = ["amazon", "flipkart", "croma", "jiomart", "reliance"]
 CANARY_QUERY = os.environ.get("STORE_HEALTH_QUERY", "vivo t4 lite")
+# A store that simply does not sell the first phone is not broken (Reliance does not list the vivo T4 Lite: it was
+# flagged "failing" on 8 Dec 2026). A second, widely sold phone decides.
+FALLBACK_QUERY = os.environ.get("STORE_HEALTH_FALLBACK_QUERY", "samsung galaxy s25")
 # Fields the product-page reader is known to extract on each store (verified 6 Dec 2026).
 EXPECTED_DETAIL_FIELDS = {
     "amazon": ["delivery", "bank_offers", "seller"],
-    "flipkart": ["delivery", "bank_offers", "seller"],
+    "flipkart": ["bank_offers", "seller"],  # delivery needs a chosen location on Flipkart (8 Dec 2026), not checked
     "jiomart": ["max_quantity", "colour"],
     "croma": [],
     "reliance": [],
@@ -89,10 +92,19 @@ def check_store(store: str, search: Callable = _default_search, details: Callabl
         result["status"] = "failing"
         result["reasons"].append(f"Search failed: {exc}")
         products = []
+    if result["status"] == "ok" and not products and FALLBACK_QUERY and FALLBACK_QUERY != CANARY_QUERY:
+        try:
+            products = search(store, FALLBACK_QUERY)
+            if products:
+                result["query"] = FALLBACK_QUERY
+                result["note"] = f"'{CANARY_QUERY}' is not sold here; checked with '{FALLBACK_QUERY}'."
+        except Exception as exc:
+            result["status"] = "failing"
+            result["reasons"].append(f"Search failed: {exc}")
     result["products"] = len(products)
     if result["status"] == "ok" and not products:
         result["status"] = "failing"
-        result["reasons"].append(f"Search returned 0 products for '{CANARY_QUERY}' (page layout may have changed).")
+        result["reasons"].append(f"Search returned 0 products for '{CANARY_QUERY}' and '{FALLBACK_QUERY}' (page layout may have changed).")
     if products:
         complete = [p for p in products
                     if (p.get("title") or p.get("name")) and isinstance(p.get("price_num"), (int, float))

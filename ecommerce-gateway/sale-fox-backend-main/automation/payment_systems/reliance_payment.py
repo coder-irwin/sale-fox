@@ -99,23 +99,7 @@ class ReliancePaymentSystem(BasePaymentSystem):
         # "Pay via QR Code" and stop before "Generate QR code" - the person scans and pays in their UPI app.
         elif "upi" in p_meth:
             engine.log("Handling Reliance UPI payment (JioOnePay gateway).", "ACTION")
-            # A normal element click (observed to open JioOnePay; the CDP "hard" click does not reach this React
-            # button in a background window). The approval guard intercepts this click and pauses for approval.
-            pay = [b for b in driver.find_elements(By.CSS_SELECTOR, "button")
-                   if b.is_displayed() and (b.text or "").strip().lower() in ("pay now", "proceed to pay", "proceed to payment")]
-            if not pay:
-                raise RuntimeError("Reliance Digital's Pay Now button was not found. Nothing was paid.")
-            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", pay[0])
-            try:
-                pay[0].click()
-            except Exception:
-                self.click_element_hard(driver, pay[0])
-            for _ in range(30):
-                if "payments.jio.com" in (driver.current_url or ""):
-                    break
-                time.sleep(1)
-            else:
-                raise RuntimeError("Reliance Digital's payment page (JioOnePay) did not open. Nothing was paid.")
+            self._open_jioonepay(driver, engine)
             from payment_systems.jiomart_payment import JioMartPaymentSystem
             gateway = JioMartPaymentSystem()
             selected = False
@@ -149,43 +133,59 @@ class ReliancePaymentSystem(BasePaymentSystem):
             )
             return True
 
-        # ---------------- 3. CREDIT / DEBIT CARDS ----------------
+        # ---------------- 3. CARDS / NET BANKING (JioOnePay, after Pay Now) ----------------
+        # Observed 8 Dec 2026: card and bank choices exist only on JioOnePay, after Reliance's "Pay Now" (guarded final
+        # step: Reliance records the order there). The old code typed into any input with 'card' in its id on the
+        # order-review page; now: Pay Now (approval) -> JioOnePay -> the same card / bank steps as JioMart.
         else:
-            c_obj = get_configured_card(engine, card_index, custom_card)
-            card_num = c_obj["number"].replace(" ", "")
-            card_last4 = card_num[-4:]
+            from payment_systems.jiomart_payment import JioMartPaymentSystem
+            self._open_jioonepay(driver, engine)
+            gateway = JioMartPaymentSystem()
+            if "netbank" in p_meth:
+                return gateway.pay_netbanking(driver, engine, product_name, store="Reliance Digital")
+            return gateway._pay_card(driver, engine, product_name, card_index, custom_card, store="Reliance Digital")
 
-            engine.log(f"Injecting card details on Reliance Digital (ending in {card_last4})...", "ACTION")
-            try:
-                for xp in ["//input[contains(@placeholder, 'Card Number') or contains(@name, 'cardNumber') or contains(@id, 'card')]"]:
-                    for el in driver.find_elements(By.XPATH, xp):
-                        if el.is_displayed():
-                            el.clear()
-                            el.send_keys(card_num)
-                            break
-                for xp in ["//input[contains(@placeholder, 'CVV') or contains(@name, 'cvv') or contains(@id, 'cvv')]"]:
-                    for el in driver.find_elements(By.XPATH, xp):
-                        if el.is_displayed():
-                            el.clear()
-                            el.send_keys(c_obj["cvv"])
-                            break
-                self.click_final_action(driver, ["place order", "confirm order", "pay now", "make payment"])
-            except Exception as e:
-                engine.log(f"Reliance card step failed: {e}", "ERROR")
-                raise
+    @staticmethod
+    def _pay_button(driver):
+        """Pay Now, ignoring buttons Reliance redraws while we look (stale element, 9 Dec 2026)."""
+        for _ in range(10):
+            for b in driver.find_elements(By.CSS_SELECTOR, "button"):
+                try:
+                    if b.is_displayed() and (b.text or "").strip().lower() in ("pay now", "proceed to pay", "proceed to payment"):
+                        return b
+                except Exception:
+                    continue
+            time.sleep(0.5)
+        return None
 
-            confirmed, order_id = self.watch_order_confirmation(driver, timeout=12)
-            engine.finish_flow(
-                success=confirmed,
-                status_title="Reliance Digital Order Confirmed" if confirmed else "Reliance Digital Payment Awaiting Authorization",
-                reason=(
-                    f"Order confirmation detected{f' ({order_id})' if order_id else ''}."
-                    if confirmed
-                    else f"Card ending in {card_last4} was submitted. Complete any bank verification in the visible browser."
-                ),
-                card_last4=card_last4,
-                product_name=product_name,
-                status=None if confirmed else "awaiting_confirmation",
-            )
-            return True
-
+    def _open_jioonepay(self, driver, engine) -> None:
+        """Reliance 'Pay Now' -> the JioOnePay payment page. The approval pause comes FIRST and the button is looked up
+        afterwards: 9 Dec 2026 Reliance redrew order review during the pause (address switch) and the click on the
+        button found before it did nothing. Normal element click (the CDP click misses this React button headless)."""
+        import review_guard
+        if self._pay_button(driver) is None:
+            raise RuntimeError("Reliance Digital's Pay Now button was not found. Nothing was paid.")
+        review_guard.confirm_final(driver, "Pay Now")
+        for attempt in range(2):  # at most two clicks; the second only if the page did not react at all
+            pay = self._pay_button(driver)
+            if pay is None and attempt == 0:
+                raise RuntimeError("Reliance Digital's Pay Now button disappeared. Nothing was paid.")
+            if pay is not None:
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", pay)
+                time.sleep(0.5)
+                try:
+                    pay.click()
+                except Exception:
+                    driver.execute_script("arguments[0].click();", pay)
+            for _ in range(15):
+                if "payments.jio.com" in (driver.current_url or ""):
+                    return
+                body = (driver.execute_script("return document.body ? document.body.innerText : ''") or "").lower()
+                if "currently unavailable for the selected pin code" in body:
+                    # 9 Dec 2026: Reliance checks delivery only at Pay Now ("The product is currently unavailable for
+                    # the selected PIN Code. Please add another PIN Code."); nothing is recorded or paid.
+                    raise RuntimeError("Reliance Digital does not deliver this product to the selected PIN code (110058) "
+                                       "right now (Reliance said so after Pay Now). Nothing was ordered or paid.")
+                time.sleep(1)
+            engine.log("Reliance did not open its payment page after Pay Now; trying once more.", "WARNING")
+        raise RuntimeError("Reliance Digital's payment page (JioOnePay) did not open. Nothing was paid.")

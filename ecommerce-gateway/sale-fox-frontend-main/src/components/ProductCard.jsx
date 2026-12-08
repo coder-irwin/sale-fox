@@ -59,15 +59,7 @@ function ProductCard({
   }), [name, image, price, originalPrice, discount, rating, delivery, seller, badge, badgeType, url, channel, brand, sourceName, specs]);
 
 
-  const isSamsungProduct =
-    (badgeType && badgeType.toLowerCase().includes("samsung")) ||
-    (seller && seller.toLowerCase().includes("samsung")) ||
-    (name && name.toLowerCase().includes("samsung"));
 
-  const isAppleProduct =
-    (badgeType && badgeType.toLowerCase().includes("apple")) ||
-    (seller && seller.toLowerCase().includes("apple")) ||
-    (name && (name.toLowerCase().includes("apple") || name.toLowerCase().includes("iphone")));
 
   return (
     <div className={`product-card ${badgeType ? `card-${badgeType}` : ""}`}>
@@ -243,7 +235,7 @@ function ProductCard({
             onOpenBulkAutomation(currentProductObj);
           }}
         >
-          Order with bot (COD)
+          Order with bot
         </button>
       )}
     </div>

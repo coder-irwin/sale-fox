@@ -65,7 +65,7 @@ Every boundary test above was stopped at the pause; **nothing was paid or ordere
 - **Tracking / cancel:** all 6 orders cancelled from the dashboard; seller cancellation detected by tracking.
 
 ## 6. Known limits
-- Croma checkout disabled (Croma refuses automated logins).
+- Croma checkout on (8 Dec): signed-in profile, Juspay payment frame, approval at 'Generate QR Code'; Croma has no COD.
 - JioMart / Reliance: no COD for tested items; UPI / Net Banking there are not built yet (C8).
 - Flipkart "Minutes" items need a map pin: the run stops with that reason.
 - UPI / Net Banking orders are recorded as "Awaiting UPI payment" / "Awaiting bank login" until tracking sees the order on My Orders.

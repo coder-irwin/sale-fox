@@ -51,10 +51,19 @@ STATUS_LABELS = {
     "card_check": "Card check passed",  # dummy-card run reached the store's card form; nothing typed or ordered
 }
 
-# Same order-ID shapes the payment systems recognise (Flipkart OD…, Amazon 123-1234567-1234567, …).
-ORDER_ID_RE = re.compile(
-    r"\b(OD\d{16,20}|\d{3}-\d{7}-\d{7}|RD\d{8,16}|JM\d{8,16}|CR\d{8,16})\b", re.IGNORECASE
-)
+# Store order-ID shapes, all seen on the stores' own pages: Flipkart OD + 16-20 digits, Amazon 123-1234567-1234567,
+# Croma SOA + digits (My Orders "Order ID: SOA122367184807", 8 Dec 2026), JioMart 17 digits + a letter
+# ("Order ID 17679709101494874A", shipment "…-01", 8 Dec 2026). Shared by the payment systems and the UPI watcher.
+# Croma online orders: EC + 12 digits ("Order # EC265343195137", My Orders, 8 Dec 2026).
+# JioMart (9 Dec 2026): newer orders are "JM" + hex, e.g. order_id=JM6B18543401ECF970C8 on the success page.
+ORDER_ID_RE = re.compile(r"\b(OD\d{16,20}|\d{3}-\d{7}-\d{7}|SOA\d{9,15}|EC\d{10,14}|JM[0-9A-F]{14,24}|\d{15,20}[A-Z])\b")
+# Stores whose ID shape is not known yet (Reliance Digital: no order on the account so far): the ID printed next to
+# an "Order ID / Order No." label, with at least 5 digits in it.
+LABELLED_ID_RE = re.compile(r"order\s*(?:id|no\.?|number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{7,24})", re.IGNORECASE)
+
+
+def _plausible_id(value: str) -> bool:
+    return bool(re.fullmatch(r"[A-Z0-9][A-Z0-9-]{7,24}", value or "", re.I)) and sum(c.isdigit() for c in value) >= 5
 
 _lock = threading.Lock()
 
@@ -68,6 +77,10 @@ def extract_order_id(*texts: Optional[str]) -> str:
         match = ORDER_ID_RE.search(text or "")
         if match:
             return match.group(1)
+    for text in texts:
+        for match in LABELLED_ID_RE.finditer(text or ""):
+            if _plausible_id(match.group(1)):
+                return match.group(1)
     return ""
 
 
@@ -161,7 +174,8 @@ def update_order(recorded_at: str, store: str, changes: Dict[str, Any]) -> Dict[
     unknown = set(changes) - UPDATABLE_FIELDS
     if unknown:
         raise ValueError(f"These fields cannot be changed: {', '.join(sorted(unknown))}.")
-    if "order_id" in changes and changes["order_id"] and not ORDER_ID_RE.fullmatch(str(changes["order_id"])):
+    if "order_id" in changes and changes["order_id"] and not (ORDER_ID_RE.fullmatch(str(changes["order_id"]))
+                                                              or _plausible_id(str(changes["order_id"]))):
         raise ValueError("order_id does not look like a store order ID.")
     with _db().transaction() as conn:
         match = conn.execute("SELECT * FROM orders WHERE recorded_at = ? AND store = ?", (recorded_at, store)).fetchall()

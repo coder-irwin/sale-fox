@@ -6,7 +6,9 @@ logged-in) Chrome window opens My Orders; each order card's status line ("Delive
 stored in data/orders/tracking.json and shown on the Orders page. No OTP is needed; nothing is clicked
 except navigation. Runs on demand (POST /api/orders/tracking/refresh) and every ORDER_TRACKING_INTERVAL_HOURS.
 
-Stores: Flipkart and Amazon (both verified live 6 Dec 2026). Others are reported as "not supported yet".
+Stores: Flipkart and Amazon (verified live 6 Dec 2026); JioMart and Croma (read live on real past orders 8 Dec 2026);
+Reliance Digital (My Orders page read live; no order on the account yet, so its card layout is read generically by
+"Order ID" labels). Others are reported as "not supported yet".
 """
 
 from __future__ import annotations
@@ -27,18 +29,25 @@ _lock = threading.Lock()
 _run_lock = threading.Lock()
 
 MY_ORDERS = {"Flipkart": "https://www.flipkart.com/account/orders",
-             "Amazon": "https://www.amazon.in/gp/css/order-history"}
-FINAL_STAGES = {"Delivered", "Cancelled", "Refunded", "Returned"}
+             "Amazon": "https://www.amazon.in/gp/css/order-history",
+             "JioMart": "https://www.jiomart.com/profile/orders",
+             "Croma": "https://www.croma.com/my-account/orders",
+             "Reliance Digital": "https://www.reliancedigital.in/c/order/tracking?orderTab=10&oldOrderTab=1"}
+LOGIN_HINTS = {"Flipkart": "login", "Amazon": "signin", "JioMart": "login", "Croma": "login", "Reliance Digital": "login"}
+FINAL_STAGES = {"Delivered", "Cancelled", "Refunded", "Returned", "Payment failed"}
 
 # First match wins (most final first).
 _STAGES = [
     ("Cancelled", re.compile(r"\bcancel+ed\b", re.I)),
     ("Refunded", re.compile(r"\brefund (completed|initiated|processed)\b", re.I)),
     ("Returned", re.compile(r"\breturn(ed| completed)\b", re.I)),
-    ("Delivered", re.compile(r"\bdelivered on\b|\byour item has been delivered\b|^delivered\b", re.I | re.M)),
+    ("Delivered", re.compile(r"\bdelivered on\b|\byour item has been delivered\b|^delivered\b|\border delivered\b", re.I | re.M)),
+    ("Payment failed", re.compile(r"\bpayment (failed|unsuccessful|declined)\b", re.I)),
+    ("Payment pending", re.compile(r"\bpayment pending\b|\bpayment .{0,20}still in process\b", re.I)),
     ("Out for delivery", re.compile(r"\bout for delivery\b", re.I)),
-    ("Shipped", re.compile(r"\bshipped\b|\bin transit\b", re.I)),
-    ("Placed", re.compile(r"\bdelivery expected by\b|\border has been placed\b|\border confirmed\b|\barriving\b", re.I)),
+    ("Shipped", re.compile(r"\bshipped\b|\bin transit\b|\bdispatched\b", re.I)),
+    ("Placed", re.compile(r"\bdelivery expected by\b|\border has been placed\b|\border (confirmed|placed)\b|\barriving\b|"
+                          r"\bunder process\b|\bprocessing\b|\bpacked\b", re.I)),
 ]
 
 
@@ -69,50 +78,84 @@ def _save(data: Dict[str, Dict[str, Any]]) -> None:
 def parse_card(text: str) -> Dict[str, str]:
     """Stage + the store's own status words from one My Orders card."""
     parts = [p.strip() for p in re.split(r"\s*\|\s*|\n", text or "") if p.strip()]
-    detail = next((p for p in parts if any(rx.search(p) for _s, rx in _STAGES)), "")
+    # the status line with a date ("Delivered, Jan 09", "Delivered on Aug 17") beats a bare heading ("Delivered")
+    lines = [p for p in parts if any(rx.search(p) for _s, rx in _STAGES)]
+    detail = next((p for p in lines if re.search(r"\d", p)), lines[0] if lines else "")
     for stage, rx in _STAGES:
         if rx.search(text or ""):
             return {"stage": stage, "detail": detail}
     return {"stage": "Unknown", "detail": detail}
 
 
-def _default_cards(store: str, account: int) -> Dict[str, str]:
-    """order_id -> card text, from the profile's logged-in My Orders page."""
-    from unified_automation import ACTIVE_RUN_STATUSES, get_engine
-
-    engine = get_engine(store.lower())
-    with engine.lock:
-        if engine.state.get("status") in ACTIVE_RUN_STATUSES:
-            raise RuntimeError(f"A {store} checkout is running; tracking will retry later.")
-    driver = engine.launch_browser(account, initial_url=MY_ORDERS[store])
+def read_cards(store: str, driver) -> Dict[str, str]:
+    """order_id -> the store's own card text, from a My Orders page that is already open in `driver`."""
     cards: Dict[str, str] = {}
-    if store == "Amazon":
-        # Your Orders: one block per order, "ORDER PLACED … ORDER # 407-… … Arriving tomorrow / Delivered … / Cancelled".
-        for _ in range(10):
-            time.sleep(1)
+    for _ in range(10):
+        time.sleep(1)
+        if store == "Amazon":
+            # Your Orders: one block per order, "ORDER PLACED … ORDER # 407-… … Arriving tomorrow / Delivered … / Cancelled".
             text = driver.execute_script("return document.body.innerText") or ""
             for block in re.split(r"(?i)order placed", text)[1:]:
                 match = re.search(r"ORDER #\s*(\d{3}-\d{7}-\d{7})", block)
                 if match:
-                    status = block.split(match.group(0), 1)[1]
-                    cards[match.group(1)] = status
-            if cards:
+                    cards[match.group(1)] = block.split(match.group(0), 1)[1]
+        elif store == "Flipkart":
+            rows = driver.execute_script(
+                "return [...document.querySelectorAll(\"a[href*='order_details']\")].map(a => [a.href, a.innerText])") or []
+            for href, text in rows:
+                match = re.search(r"order_id=(OD\d+)", href or "")
+                if match:
+                    cards[match.group(1)] = text or ""
+        elif store == "JioMart":
+            # each order card is a link /profile/orders/shipment/<shipment id> with the status ("Delivered, Jan 09",
+            # "Arriving today · Order Confirmed"). Older shipment ids are "<order id>-01"; newer ones (9 Dec 2026:
+            # 6B18543401ECF9FC37E9F9Q for order JM6B18543401ECF970C8) differ, so the detail page's "Order ID" is read.
+            rows = driver.execute_script(
+                "return [...document.querySelectorAll(\"a[href*='/profile/orders/shipment/']\")].map(a => [a.href, a.innerText])") or []
+            by_href: Dict[str, str] = {}
+            for href, text in rows:
+                by_href[href] = (by_href.get(href, "") + "\n" + (text or "")).strip()
+            for href, text in list(by_href.items())[:12]:
+                old = re.search(r"/shipment/([0-9]{15,20}[A-Z])-\d+$", href or "")
+                if old:
+                    cards[old.group(1)] = text
+                    continue
+                try:
+                    driver.get(href)
+                    time.sleep(4)
+                    detail = driver.execute_script("return document.body.innerText") or ""
+                    oid = re.search(r"Order ID\s*\n?\s*([A-Z0-9]{10,30})", detail)
+                    if oid:
+                        cards[oid.group(1)] = text
+                except Exception:
+                    continue
+        else:
+            # Croma ("Order ID: SOA… | Order Date | product | Order Delivered | View Details") and Reliance Digital:
+            # one block per "Order ID" label in the page text.
+            text = driver.execute_script("return document.body.innerText") or ""
+            blocks = re.split(r"(?i)\border\s*(?:id|no\.?|number)\s*[:#]?\s*", text)[1:]
+            for block in blocks:
+                match = re.match(r"([A-Z0-9][A-Z0-9-]{7,24})", block.strip(), re.I)
+                if match and sum(c.isdigit() for c in match.group(1)) >= 5:
+                    cards[match.group(1)] = block[:400]
+            if re.search(r"no orders to show|no current orders|you have not placed any order", text, re.I):
                 break
-        if not cards and "signin" in (driver.current_url or "").lower():
-            raise RuntimeError(f"{store} profile {account} is not logged in.")
-        return cards
-    for _ in range(10):
-        time.sleep(1)
-        rows = driver.execute_script(
-            "return [...document.querySelectorAll(\"a[href*='order_details']\")].map(a => [a.href, a.innerText])"
-        ) or []
-        for href, text in rows:
-            match = re.search(r"order_id=(OD\d+)", href or "")
-            if match:
-                cards[match.group(1)] = text or ""
         if cards:
             break
-    if not cards and "login" in (driver.current_url or "").lower():
+    return cards
+
+
+def _default_cards(store: str, account: int) -> Dict[str, str]:
+    """order_id -> card text, from the profile's logged-in My Orders page."""
+    from unified_automation import ACTIVE_RUN_STATUSES, get_engine
+
+    engine = get_engine({"Reliance Digital": "reliance"}.get(store, store.lower()))
+    with engine.lock:
+        if engine.state.get("status") in ACTIVE_RUN_STATUSES:
+            raise RuntimeError(f"A {store} checkout is running; tracking will retry later.")
+    driver = engine.launch_browser(account, initial_url=MY_ORDERS[store])
+    cards = read_cards(store, driver)
+    if not cards and LOGIN_HINTS.get(store, "login") in (driver.current_url or "").lower():
         raise RuntimeError(f"{store} profile {account} is not logged in.")
     return cards
 

@@ -77,6 +77,8 @@ Each status change is recorded in `docs/DEVELOPMENT_LOG.md`.
 | D8 | Bulk | UPI orders pause the bulk for payment (Resume = next order) instead of failing | VERIFIED COMPLETE | P0 | D1 | QR on screen → job 'paused' with message; Resume continues | S | ✔ live on JioMart + unit test (8 Dec) |
 | D9 | Bulk | Multi-account bulk beyond 1 account on Amazon / JioMart / Reliance / Croma | BLOCKED BY EXTERNAL REQUIREMENT | P0 | IDs | see EXTERNAL_REQUIREMENTS.md #1–3 | – | Flipkart 5 IDs ready; others 1 ID each |
 
+| D10 | Bulk | Walkthrough audit 8 Dec: dashboard-driven order to the approval step + Orders page row | VERIFIED COMPLETE | P0 | – | live run through the UI | S | ✔ Flipkart 'Place Order' ₹59,967, Stop, row 158 |
+
 ## E. Price-drop alerts (PRD 3.4)
 
 | ID | Module | Task | Current Status | Priority | Dependencies | Acceptance Criteria | Cx |
@@ -129,3 +131,18 @@ Each status change is recorded in `docs/DEVELOPMENT_LOG.md`.
 - **Real payments (C4, C5, C7):** the bot stops at the bank / UPI step; a human completes payment authentication. That is by design (no raw card or UPI PIN handling).
 - **Recordings (H6):** ffmpeg is installed (`/opt/homebrew/bin/ffmpeg`): scripted headless-browser frames can be turned into MP4.
 - **Store UI changes** break Selenium flows; the store-health page and the daily dry run catch them.
+
+## Z. Walkthrough readiness audit (8 Dec 2026)
+| ID | Task | Status | Evidence |
+|---|---|---|---|
+| Z1 | Frontend calls ↔ backend routes | VERIFIED COMPLETE | 31 calls → 58 routes, 0 missing |
+| Z2 | Dashboard / store-page crash (undefined variables) | VERIFIED COMPLETE | fixed; no-undef lint on; 15 pages 0 console errors |
+| Z3 | False / dead UI (Settings "MWS connected", 2 marketplaces, Login/Cart, COD label, Croma GST) | VERIFIED COMPLETE | corrected; checked in browser |
+| Z4 | API ↔ database consistency | VERIFIED COMPLETE | orders 157 = 157; CSV export; events; alerts |
+| Z5 | Store health false alarms | VERIFIED COMPLETE | all 5 stores ok (live 11:30) |
+| Z6 | Full UI walkthrough | VERIFIED COMPLETE | search → compare → offers (11 s) → order → approval → Orders |
+| Z7 | Brand-store ordering (Samsung / Apple / vivo) | BLOCKED BY EXTERNAL REQUIREMENT | accounts needed |
+| Z8 | OPPO / Mi ordering | NOT IMPLEMENTED | – || Z9 | Flipkart bulk, several units per order (cart icon, Qty picker, cart Place Order, cart safety) | VERIFIED COMPLETE | 10 × S25 to "Pay ₹5,97,980" (UPI / card limits shown honestly) |
+| Z10 | Stop never reported as payment; Flipkart unavailable methods | VERIFIED COMPLETE | Stop at "Show QR code" → cancelled, row "Stopped"; tests added || Z11 | Module 1: bulk rehearsal across profiles on all 5 stores (evidence by eye) | VERIFIED COMPLETE | analysis/evidence/2026-12-08/REPORT.md (13 screenshots) |
+| Z12 | Reliance profile 2 (the client) | BLOCKED BY EXTERNAL REQUIREMENT | Reliance OTP lockout; retry later in normal Chrome |
+

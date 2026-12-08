@@ -29,8 +29,8 @@ PAYMENT_METHODS_BY_PLATFORM: Dict[str, list[str]] = {
     "apple": ["cards"],
     "croma": ["cards", "emi", "upi", "netbanking"],  # no COD on Croma's payment page (observed 7 Dec 2026)
     "flipkart": ["cod", "upi", "cards", "netbanking"],
-    "jiomart": ["cod", "upi", "cards"],
-    "reliance": ["cod", "upi", "cards"],
+    "jiomart": ["cod", "upi", "cards", "netbanking"],  # JioOnePay net banking (observed 8 Dec 2026)
+    "reliance": ["cod", "upi", "cards", "netbanking"],  # same JioOnePay gateway, after Reliance's Pay Now
     "samsung": ["cod", "upi", "cards"],
     "vivo": ["cod", "upi", "cards"],
 }

@@ -12,7 +12,8 @@ import SortDropdown from "./components/SortDropdown";
 import BankOffersAndComparisonModal from "./components/BankOffersAndComparisonModal";
 import SamsungBulkBotModal from "./components/SamsungBulkBotModal";
 import CompareEverywhere from "./components/CompareEverywhere";
-import ModelGroupGrid, { relevance } from "./components/ModelGroupGrid";
+import ModelGroupGrid from "./components/ModelGroupGrid";
+import { relevance } from "./services/relevance";
 import BigSearchBar from "./components/BigSearchBar";
 import ProductInfo from "./components/ProductInfo";
 import { ALL_STORES_LABEL, SCRAPERS_CONFIG, isHiddenChannel } from "./services/scrapersConfig.js";
@@ -68,6 +69,17 @@ function App() {
   const [isScrapingLive, setIsScrapingLive] = useState(false);
   const [scraperStatuses, setScraperStatuses] = useState({});
   const [scraperError, setScraperError] = useState("");
+  // Progress for the live-scraper banner. It was used but never defined, so the banner blanked the app (8 Dec 2026).
+  // Taken from the real per-store status updates: the chosen store's own progress, else the average of all stores.
+  const scraperProgress = (() => {
+    const entries = Object.entries(scraperStatuses || {});
+    const wanted = String(selectedPlatform || "").toLowerCase();
+    const own = entries.find(([id, st]) => id === getAutomationStoreId(selectedPlatform)
+      || String(st?.name || "").toLowerCase() === wanted);
+    if (own) return { message: own[1]?.message || "", progress: Number(own[1]?.progress) || 0 };
+    const values = entries.map(([, st]) => Number(st?.progress) || 0);
+    return { message: "", progress: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0 };
+  })();
   const [selectedOffersProduct, setSelectedOffersProduct] = useState(null);
   const [activeProductPage, setActiveProductPage] = useState(null);
   const [bulkBotProduct, setBulkBotProduct] = useState(null);
@@ -451,6 +463,7 @@ function matchesPlatform(product, selectedPlatform) {
           isFilterOpen={isFilterOpen}
           hasActiveFilters={hasActiveFilters}
           activeCategory={activeCategory}
+          onOpenOrders={() => setActiveTab("Orders")}
           onCategorySelect={(cat) => {
             setActiveCategory(cat);
             if (cat === "Mobiles" || cat === "All products") {
@@ -1157,9 +1170,12 @@ function matchesPlatform(product, selectedPlatform) {
               </div>
               <div className="placeholder-stat-card">
                 <span className="stat-label">Connected Marketplaces</span>
-                <span className="stat-value">2</span>
+                <span className="stat-value">{SCRAPERS_CONFIG.length}</span>
                 <span className="stat-sub">
-                  Flipkart & Amazon Active {isBackendOnline ? "(Scraper Online)" : ""}
+                  {/* was a hard-coded "2 · Flipkart & Amazon" and an undefined variable that blanked the page (8 Dec 2026) */}
+                  {paymentAutomationStores.size
+                    ? `searched live · ordering on ${paymentAutomationStores.size}`
+                    : "searched live"}
                 </span>
               </div>
             </div>
@@ -1200,7 +1216,7 @@ function matchesPlatform(product, selectedPlatform) {
           <main className="main-content placeholder-view">
             <div className="placeholder-header">
               <h2>Price Comparison</h2>
-              <p>Compare real-time smartphone prices between Flipkart and Amazon.</p>
+              <p>Compare the exact same model across all 10 stores: every storage, colour, bank offer and GST invoice.</p>
             </div>
             <div className="placeholder-card">
               <div className="placeholder-icon-wrap">
@@ -1210,8 +1226,10 @@ function matchesPlatform(product, selectedPlatform) {
                   <line x1="6" y1="20" x2="6" y2="14" />
                 </svg>
               </div>
-              <h3>Flipkart vs. Amazon Comparison Tool</h3>
-              <p>Side-by-side pricing analysis and deal history tracking between Flipkart and Amazon stores is active.</p>
+              <h3>Compare on all stores</h3>
+              <p>Search a product, then press "Compare on all stores" on its card. Prices are read live from Amazon, Flipkart,
+                Croma, JioMart, Reliance Digital, Samsung, Apple, vivo, OPPO and Mi; bank offers and GST load for the five
+                ordering stores. The lowest price is marked.</p>
               <button
                 type="button"
                 className="placeholder-action-btn"
@@ -1352,7 +1370,7 @@ function matchesPlatform(product, selectedPlatform) {
           <main className="main-content placeholder-view">
             <div className="placeholder-header">
               <h2>Settings & Preferences</h2>
-              <p>Configure account and store syncing preferences.</p>
+              <p>How Scalefox reads stores and places orders.</p>
             </div>
             <div className="placeholder-card">
               <div className="placeholder-icon-wrap">
@@ -1361,14 +1379,17 @@ function matchesPlatform(product, selectedPlatform) {
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
               </div>
-              <h3>Multi-Store Synchronization</h3>
-              <p>Flipkart Catalog API: Connected. Amazon MWS/SP-API: Connected. Currency: INR (₹).</p>
+              <h3>Store connections</h3>
+              {/* was "Flipkart Catalog API / Amazon MWS: Connected", which the app never used (8 Dec 2026) */}
+              <p>Prices and offers are read live from each store's own pages (no store offers a public ordering API for this).
+                Orders run in the signed-in store accounts on this computer and stop for your approval before paying.
+                Delivery: [client locality]. Currency: INR (₹).</p>
               <button
                 type="button"
                 className="placeholder-action-btn"
-                onClick={() => setActiveTab("All Products")}
+                onClick={() => setActiveTab("Store Health")}
               >
-                Back to Shopping
+                See live store status
               </button>
             </div>
           </main>

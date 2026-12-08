@@ -16,10 +16,10 @@ Every step below was run live in the app's real Chrome profiles. Screenshots are
 | Store | Search & prices | Checkout (COD) | Login | Tracking / cancel | GST invoice |
 |---|---|---|---|---|---|
 | **Flipkart** | ✅ | ✅ real orders placed (and cancelled); reaches Place Order on every run | ✅ ID 1 = 80******45 (SMS OTP); ID 2 = rediffmail, **OTP read from the inbox automatically** | ✅ / ✅ | ✅ ID 2 (Client Co, Delhi address): GSTIN 07QQQQQ0002Q1ZZ applied on phones; earbuds not GST-eligible |
-| **Amazon** | ✅ | ✅ real order placed (404-0000000-0000003, later cancelled); reaches "Place your order" | ✅ 80******45 | ✅ / ✅ (request → Amazon confirms) | 🟡 needs Amazon Business |
+| **Amazon** | ✅ | ✅ real order placed (404-0000000-0000004, later cancelled); reaches "Place your order" | ✅ 80******45 | ✅ / ✅ (request → Amazon confirms) | 🟡 needs Amazon Business |
 | **JioMart** | ✅ | ⛔ **COD not available** (online payment only); run reaches the payment page and stops | ✅ 80******45 | – | – |
 | **Reliance Digital** | ✅ phones, via the Reliance browser profile (plain requests get 403) | ⛔ **COD not available**; reaches the payment page and stops | ✅ 80******45 | – | – |
-| **Croma** | ✅ | ⛔ switched off: Croma refuses automated logins | – | – | – |
+| **Croma** | ✅ | ✅ signed-in profile; payment in a Juspay frame (UPI QR / cards / EMI / netbanking, no COD); approval at 'Generate QR Code' / 'Place Order & Pay' | – | – | – |
 
 Price check: the final step compares the store's checkout total with the searched price. A jump of more than 15% + ₹150 shows a warning and blocks auto-approval (seen live: ₹899 listed, ₹1,198 at checkout).
 

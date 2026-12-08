@@ -1122,3 +1122,24 @@
 .is-running .terminal-card { height: auto; min-height: 0; }
 .is-running .desktop-screen-viewport { min-height: 62vh; }
 .is-running .screen-img-wrapper { align-items: flex-start; }
+
+/* Store limits & warnings (8 Dec 2026) */
+.store-notes-card { border-left: 3px solid #f59e0b; }
+.store-notes-list { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; color: #fde68a; }
+.store-notes-list li + li { margin-top: 4px; }
+
+/* UPI QR hand-off (store's own QR, payment watched live) */
+.upi-pay-panel { margin: 8px 0 10px; padding: 14px 16px; border-radius: 10px; border: 2px solid; }
+.upi-pay-panel p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
+.upi-pay-panel.is-waiting { display: flex; gap: 18px; align-items: center; background: #eff6ff; border-color: #2563eb; color: #1e3a8a; }
+.upi-pay-panel.is-paid { background: #ecfdf5; border-color: #059669; color: #065f46; }
+.upi-pay-panel.is-failed { background: #fef2f2; border-color: #dc2626; color: #7f1d1d; }
+.upi-qr-box { flex: 0 0 auto; width: 240px; height: 240px; background: #fff; border-radius: 8px; display: flex;
+  align-items: center; justify-content: center; border: 1px solid #bfdbfe; }
+.upi-qr-box img { width: 228px; height: 228px; object-fit: contain; image-rendering: pixelated; }
+.upi-qr-loading { font-size: 13px; color: #64748b; padding: 12px; text-align: center; }
+.upi-pay-text strong { font-size: 16px; }
+.upi-wait { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.upi-dot { width: 9px; height: 9px; border-radius: 50%; background: #2563eb; animation: upi-pulse 1.2s infinite ease-in-out; }
+.upi-timer { color: #475569; font-variant-numeric: tabular-nums; }
+@keyframes upi-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }

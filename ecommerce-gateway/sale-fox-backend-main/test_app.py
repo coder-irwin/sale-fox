@@ -250,6 +250,10 @@ class UnifiedApiTests(unittest.TestCase):
             def __init__(self, page_source):
                 self.page_source = page_source
 
+            def find_element(self, _by, _selector):  # visible text of <body> (the check reads only that, 9 Dec 2026)
+                import re as _re
+                return type("Body", (), {"text": _re.sub(r"<[^>]+>", "", self.page_source)})()
+
         with patch("payment_systems.base_payment.time.sleep"):
             with patch("payment_systems.base_payment.time.time", side_effect=[0, 0]):
                 confirmed, order_id = BasePaymentSystem("Store").watch_order_confirmation(

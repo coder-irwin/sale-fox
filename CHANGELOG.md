@@ -1,8 +1,66 @@
 # Changelog
+## 2026-12-09 (morning) — Follow-up fixes after the recording
+- Dashboard cancel now covers JioMart and Croma (flows done live on 9 Dec), plus Flipkart / Amazon; Flipkart steps wait for each screen; every cancel retries once with a fresh browser.
+- JioMart tracking reads new JM… orders via the shipment detail page (all 3 test orders tracked as Cancelled).
+- Amazon: 'Place your order' / 'Pay with Net Banking' looked for up to 12 s (appeared late on profile 2).
+- Product pages: wait up to 8 s for Buy Now / Add to Cart (Reliance 2nd order).
+- Rehearsal sweep after the fixes: all 5 stores, both orders / profiles reached their final step; nothing ordered.
+
+## 2026-12-09 — Showcase recording (all 5 stores) + fixes found live
+- Recorded 22 clips + full 43-min video (analysis/recordings/): search → compare → real COD order; single orders, payment gateways (UPI QR / net banking / card) and bulk on all 5 stores; Orders page, tracking, dashboard cancellation, alerts, health.
+- 10 real COD orders placed and cancelled (verified on each store); first live Amazon cancel from the dashboard.
+- Fixes: JioMart scheduled-delivery cart (Pay cash on delivery = guarded + confirm pop-up); approval total ignores "MRP Total"; order numbers from visible text / success URL (JioMart JM…); Reliance Pay Now re-found after approval (UPI QR + net banking live); UPI watcher never "paid" while a QR / "complete your payment" shows; dashboard keeps polling for a new run / bulk order 2.
+
+## 2026-12-08 (late night) — Module 4 cards + net banking
+- Amazon UPI without a UPI ID: 'Scan and Pay with UPI' QR option (was wrongly reported as 'UPI not offered'); pauses at 'Pay with UPI'.
+- Store warnings panel: card / net-banking and Amazon UPI notes per store.
+- Card check (stop at the card form, nothing typed) on Amazon, Flipkart, JioMart, Croma; refused on Reliance with the reason.
+- Net banking on JioMart and Reliance (JioOnePay bank rows + their 'Pay ₹…'); Croma bank choice automated (was a dead-end hand-off).
+- Croma bank tile treated as a final step (review_guard.confirm_final); approval shows the store's own payable amount.
+- Reliance card code rewritten: Pay Now (approval) → JioOnePay → card / bank steps (the old code typed into any 'card' input on order review).
+- Card / bank payments: real window on the second screen for bank login / OTP; payment watcher covers them (paid / failed / timed out); bulk continues after paid.
+- Fixes: hard click verifies the element under the point; guard reads text-less overlay buttons; 'paid' requires leaving the checkout page.
+- Order IDs: Croma online orders EC + 12 digits. Tracking stages 'Payment pending' / 'Payment failed'.
+
+## 2026-12-08 (night) — Module 3 order tracking
+- Order tracking for JioMart (/profile/orders), Croma (/my-account/orders) and Reliance Digital (/c/order/tracking); read live on real past orders (JioMart 17679709101494874A, Croma SOA122367184807 → Delivered).
+- Real order-ID shapes (Croma SOA…, JioMart 17 digits + letter) replace guessed CR…/JM…; one shared definition; "Order ID:" label fallback for Reliance.
+- Tracking detail prefers the dated status line ("Delivered, Jan 09").
+
+## 2026-12-08 (evening) — Module 2 GST + UPI QR hand-off
+- JioMart GST invoice: cart 'Add GSTIN' → JioMart's GST-register check (name, Active) → verified 'GST invoice is enabled'; GSTIN removed from the cart for orders without GST. Live on profiles 1 and 2.
+- Croma GST: shipping-step 'GST Number' filled and verified (exact value), evidence screenshot; field cleared for orders without GST; no silent fallback GSTIN.
+- Reliance GST: 'Get GST Invoice' + GST Number, fail-closed on Reliance's check (its validator returned HTTP 500 for every GSTIN on 8 Dec) and on products without GST invoice (iPhone 17).
+- UPI QR hand-off for all stores: store QR shown large in the order window, payment watched (paid → Confirmed + order ID; failed / expired → Not placed); bulk continues after a paid order.
+- Store warnings panel: GST and UPI facts per store.
+
 
 All notable changes. Step-by-step history up to 6 Dec 2026 (steps 1–38) is in [`CHANGES.md`](CHANGES.md).
 
 ## [Unreleased]
+### Module 1: bulk rehearsal + multi-account (8 Dec 2026, 19:45) — evidence: analysis/evidence/2026-12-08/REPORT.md
+- **Rehearsal mode** (`"rehearsal": true` on `/bulk/start`, checkbox in the bulk form): each order runs to its final step on its profile, a screenshot is saved, the order is stopped (never approved) and the batch moves to the next order / profile. New unit state REHEARSED; test added.
+- **Verified live on all 5 stores, by eye:** Amazon sets of 2 on profiles 1→2 (Akaash → the client); Flipkart profiles 1→2→3 and sets of 2 on 4→5; JioMart 1→2; Croma 1→2; Reliance 2 orders on profile 1. 0 orders placed.
+- **Accounts:** the client Singh added as profile 2 on Amazon, JioMart, Croma (signed in, [client locality] default address; Croma profile name + header location set). Reliance profile 2 blocked by Reliance (too many OTP requests).
+- **Fixed:** JioMart checkout button briefly disabled (now waits for enabled); Reliance Buy Now that only fills the cart ("Go to Cart") continues through the cart; Flipkart variant not deliverable / out of stock reported as such; Croma checkout needs a profile name (set).
+
+### Flipkart bulk + stop safety (8 Dec 2026, 16:00)
+- **Flipkart bulk with several units per order now works** (verified to "Pay ₹5,97,980" for 10 × Galaxy S25, nothing paid): cart icon (no "Add to cart" text in the new layout), "Qty" picker incl. "more → Enter Quantity", cart "Place Order" div.
+- **Cart safety:** a Flipkart cart order placed everything in the cart (account 1 held 8 items). Other items now go to "Save for later" (exact title + colour match) and the run stops if anything else remains; out-of-stock-for-110058 is reported as such.
+- **Stop can no longer be swallowed:** after Stop, a payment step reported "Pay was approved and clicked". The click helper re-raises the stop and a stopped, unapproved run is never reported as paid.
+- **Flipkart payment:** UPI / Net Banking marked "Unavailable" stop with that reason (no fallback to the card form); the UPI tile is clicked as a whole so "Show QR code" appears (approval step).
+- Sponsored-ad title prefixes removed before grouping; log says where the browser really is (background / visible).
+- Frontend: 7 lint warnings fixed (3 effect-timing warnings left on purpose); ranking helper moved to `services/relevance.js`.
+- Docs: `docs/WALKTHROUGH_SCRIPT.md`, `CLIENT_UPDATE_2026-12-08.md`.
+
+### Walkthrough readiness audit (8 Dec 2026, 11:45): see PROJECT_AUDIT.md
+- **Fixed crashes:** Dashboard page blanked the app (`isBackendOnline` undefined); store-page search banner would too (`scraperProgress` undefined). `no-undef` lint rule enabled (browser env, Node for config files).
+- **Fixed false / dead UI:** Settings "Flipkart Catalog API / Amazon MWS: Connected" (never used); "Connected Marketplaces: 2"; Price Comparison "Flipkart vs Amazon" text; dead Login / Cart buttons → Orders button; "Order with bot (COD)" → "Order with bot"; comparison "Order" on all 5 ordering stores; Croma GST status.
+- **Reliance:** order review is switched to the [client locality] (110058) address when Buy Now keeps an older one; the run stops if it cannot switch.
+- **Store health:** second test phone before calling a store "failing"; Flipkart delivery date (needs a chosen location) no longer counted as a failure.
+- **Approval total** prefers "Order Total" (Amazon free-shipping credit).
+- **Accounts:** Reliance + Flipkart ID 4 addresses = [client locality] 110058; leftover test items removed from 4 carts.
+
 ### Speed, search ranking, checkout screen (8 Dec 2026, 11:30)
 - **Offers & GST 60–95 s → 11 s** (5 stores, measured): one lock per store browser instead of one global lock, so stores are read at the same time; 15-min cache per listing (0 s on reopen); offers start loading as soon as the comparison opens; "Re-read" forces fresh reads.
 - **Search ranking:** results are ordered by closeness to the search (series words, nearest model number, fewer extra words). "iPhone 15" now lists iPhone 15 > 16 > 17 > 17 E > 18 Pro before Redmi / OnePlus / iQOO / OPPO "15" phones (checked in the dashboard). The flat listing's default "relevance" sort used to keep arrival order.

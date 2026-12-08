@@ -330,7 +330,11 @@ def get_details(store: str, url: str) -> Dict[str, Any]:
             m = re.search(r"[^<>]{0,80}(?:GST input tax credit|Get GST invoice)[^<>]{0,60}", html)
             result["gst_text"] = _clean(m.group(0)) if m else None
         elif store == "flipkart":
-            result["fields"] = extract_flipkart(_fetch_flipkart(url))
+            page = _fetch_flipkart(url)
+            result["fields"] = extract_flipkart(page)
+            if not result["fields"].get("delivery") and "Location not set" in page:
+                # Flipkart shows the delivery date only after a delivery location is chosen (8 Dec 2026)
+                result["note"] = "Flipkart shows the delivery date only after a delivery location is chosen."
         elif store == "jiomart":
             result["fields"] = extract_jiomart(_fetch_jiomart(url))
             result["source"] = "JioMart product API"

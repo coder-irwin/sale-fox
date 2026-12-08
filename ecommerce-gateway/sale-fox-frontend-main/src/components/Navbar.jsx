@@ -14,6 +14,7 @@ function Navbar({
   hasActiveFilters = false,
   onCategorySelect,
   activeCategory = "All products",
+  onOpenOrders,
 }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -274,8 +275,11 @@ function Navbar({
         </div>
 
         <div className="searchbar">
-          <button className="login-button">Login</button>
-          <button className="cart-button">Cart</button>
+          {/* There is no shopper login (access uses the secure session cookie) and no in-app cart (each store's own
+              cart is used at checkout); the old "Login" / "Cart" buttons did nothing. "Orders" opens the order tracker. */}
+          {onOpenOrders && (
+            <button type="button" className="cart-button" onClick={onOpenOrders}>Orders</button>
+          )}
         </div>
       </header>
 

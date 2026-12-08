@@ -73,7 +73,7 @@ class DashboardE2E(unittest.TestCase):
                                     "delivery_address": "FLAT 1, DEMO ROAD, SAMPLE NAGAR, New Delhi, 110001",
                                     "product_name": f"Seed product {i:02d}", "quantity": 1, "payment_method": "cod",
                                     "status": "Confirmed" if i % 5 == 0 else "Stopped",
-                                    "order_id": f"OD1000000000000006{i:02d}" if i % 5 == 0 else "",
+                                    "order_id": f"OD1000000000000010{i:02d}" if i % 5 == 0 else "",
                                     "recorded_at": f"2026-12-0{1 + i % 6} 10:{i:02d}:00", "total_amount": 900 + i, "unit_price": 900 + i})
         import price_watch
         price_watch.add_watch("flipkart", "https://www.flipkart.com/vivo-t4-lite/p/itm1?pid=MOB1", "vivo T4 Lite 5G", 14999,
@@ -179,7 +179,7 @@ class DashboardE2E(unittest.TestCase):
             saved = dict(eng.state)
             eng.state.update(status="awaiting_confirmation",
                              final_pending={"label": "Place Order", "total": "₹14,999", "approval_id": "e2e1", "since": "09:00:00"})
-        self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot (COD)');
+        self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot');
                    for (const b of btn){ let c=b; while(c && !(c.innerText||'').includes('₹')) c=c.parentElement;
                      if (c && /flipkart/i.test(c.innerText)) { b.click(); return; } }""")
         try:
@@ -190,10 +190,61 @@ class DashboardE2E(unittest.TestCase):
                 eng.state.clear()
                 eng.state.update(saved)
 
+    def test_05b_upi_qr_panel(self):
+        """UPI hand-off (8 Dec 2026): the store's QR large in our window, then paid / not paid, as the watcher reports."""
+        import base64
+        import time as _t
+        from unified_automation import ENGINES
+        eng = ENGINES["flipkart"]
+        shots = os.environ.get("SALEFOX_E2E_SHOTS", "")
+        qr = os.environ.get("SALEFOX_E2E_QR_PNG", "")
+        qr_data = ("data:image/png;base64," + base64.b64encode(Path(qr).read_bytes()).decode()) if qr else \
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        self.search()
+        self.all_listings()
+        with eng.lock:
+            saved = dict(eng.state)
+            eng.state.update(status="awaiting_upi_qr", final_pending=None,
+                             upi={"state": "waiting", "since": _t.time(), "deadline": _t.time() + 600, "amount": "₹14,999",
+                                  "qr": qr_data, "expiry": "04:52", "order_id": "", "detail": "Scan the QR with any UPI app and pay."})
+        self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot');
+                   for (const b of btn){ let c=b; while(c && !(c.innerText||'').includes('₹')) c=c.parentElement;
+                     if (c && /flipkart/i.test(c.innerText)) { b.click(); return; } }""")
+        try:
+            self.wait("return !!document.querySelector('.upi-pay-panel.is-waiting img')", 20)
+            text = self.js("return document.querySelector('.upi-pay-panel').innerText")
+            self.assertIn("Pay by UPI", text)
+            self.assertIn("₹14,999", text)
+            self.assertIn("Waiting for the payment", text)
+            self.assertIn("Waiting for UPI payment", self.js("return document.body.innerText"))
+            if shots:
+                _t.sleep(1.5)  # let the window's open animation finish
+                self.js("document.querySelector('.upi-pay-panel').scrollIntoView({block:'center'})")
+                self.d.save_screenshot(f"{shots}/ui_upi_qr_waiting.png")
+            with eng.lock:
+                eng.state.update(status="completed", upi={"state": "paid", "order_id": "OD100000000000000008",
+                                                          "detail": "Payment received. Order placed · Order ID OD100000000000000008."})
+            self.wait("return !!document.querySelector('.upi-pay-panel.is-paid')", 10)
+            self.assertIn("OD100000000000000008", self.js("return document.querySelector('.upi-pay-panel').innerText"))
+            if shots:
+                _t.sleep(0.5)
+                self.d.save_screenshot(f"{shots}/ui_upi_paid.png")
+            with eng.lock:
+                eng.state.update(status="awaiting_upi_qr", upi={"state": "expired", "detail": (
+                    "Payment not completed within 12 min (the store's QR has expired). Nothing was paid; no order was placed.")})
+            self.wait("return !!document.querySelector('.upi-pay-panel.is-failed')", 10)
+            self.assertIn("no order was placed", self.js("return document.querySelector('.upi-pay-panel').innerText"))
+            if shots:
+                self.d.save_screenshot(f"{shots}/ui_upi_not_paid.png")
+        finally:
+            with eng.lock:
+                eng.state.clear()
+                eng.state.update(saved)
+
     def test_06_bulk_controls_present(self):
         self.search()
         self.all_listings()
-        self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot (COD)');
+        self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot');
                    for (const b of btn){ let c=b; while(c && !(c.innerText||'').includes('₹')) c=c.parentElement;
                      if (c && /flipkart/i.test(c.innerText)) { b.click(); return; } }""")
         self.wait("return document.body.innerText.includes('Start bulk purchase')")

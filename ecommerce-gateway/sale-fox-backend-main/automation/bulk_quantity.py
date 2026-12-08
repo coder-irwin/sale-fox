@@ -229,6 +229,66 @@ def _amazon_cart_quantity(driver: Any, quantity: int) -> int | None:
     return None
 
 
+# The cart section comes first; the "Saved for later" list below has its own "Qty: 1" boxes, which must never be
+# touched (8 Dec 2026: picking the shortest text chose a saved item). Take the first box in page order.
+_FLIPKART_QTY_BOX_JS = """const boxes = [...document.querySelectorAll('div[style*="cursor: pointer"]')].filter(e => e.offsetParent &&
+  /^Qty: ?\\d+$/.test((e.innerText || '').trim()));
+const innermost = boxes.filter(e => !boxes.some(o => o !== e && e.contains(o)));
+const saved = [...document.querySelectorAll('*')].find(e => e.childElementCount === 0 && /^saved for later/i.test((e.innerText || '').trim()));
+const inCart = innermost.filter(e => !saved || (e.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING));
+return inCart[0] || null;"""
+
+
+def _flipkart_cart_quantity(driver: Any, quantity: int) -> int | None:
+    """Flipkart cart (Dec 2026): a 'Qty: 1' box opens a picker with 1, 2, 3 and 'more'; 'more' opens 'Enter Quantity'
+    + APPLY (10 accepted for a Galaxy S25, 8 Dec 2026). Returns the quantity shown afterwards, or None."""
+    from selenium.webdriver.common.action_chains import ActionChains
+    box = driver.execute_script(_FLIPKART_QTY_BOX_JS)
+    if box is None:
+        return None
+    if _read_quantity_text(box.text) == quantity:
+        return quantity
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", box)
+    time.sleep(0.5)
+    ActionChains(driver).move_to_element(box).click().perform()
+    time.sleep(1.5)
+    anchor = box  # positions are compared on screen (getBoundingClientRect), not page coordinates
+    near = """const b = arguments[0].getBoundingClientRect(), want = arguments[1];
+      return [...document.querySelectorAll('div,span,li')].filter(e => e.offsetParent && e.childElementCount === 0 &&
+        (e.innerText || '').trim().toLowerCase() === want).find(e => { const r = e.getBoundingClientRect();
+        return Math.abs(r.x - b.x) < 160 && r.y > b.y - 5 && r.y < b.y + 260; }) || null;"""
+    option = driver.execute_script(near, anchor, str(quantity)) if quantity <= 3 else None
+    if option is not None:
+        ActionChains(driver).move_to_element(option).click().perform()
+    else:
+        more = driver.execute_script(near, anchor, "more")
+        if more is None:
+            return None
+        ActionChains(driver).move_to_element(more).click().perform()
+        time.sleep(1.5)
+        boxes = [i for i in driver.find_elements(By.CSS_SELECTOR, "input[placeholder='Quantity']") if i.is_displayed()]
+        if not boxes:
+            return None
+        boxes[0].clear()
+        boxes[0].send_keys(str(quantity))
+        apply = [e for e in driver.find_elements(By.XPATH, "//*[normalize-space(.)='APPLY' or normalize-space(.)='Apply']")
+                 if e.is_displayed() and not e.find_elements(By.XPATH, ".//*[normalize-space(.)='APPLY' or normalize-space(.)='Apply']")]
+        if not apply:
+            return None
+        ActionChains(driver).move_to_element(apply[0]).click().perform()
+    for _ in range(12):
+        time.sleep(1)
+        box = driver.execute_script(_FLIPKART_QTY_BOX_JS)
+        if box is not None and _read_quantity_text(box.text) == quantity:
+            return quantity
+    return _read_quantity_text(box.text) if box is not None else None
+
+
+def _read_quantity_text(text: str) -> int | None:
+    m = re.search(r"(\d+)", text or "")
+    return int(m.group(1)) if m else None
+
+
 def set_checkout_quantity(driver: Any, store: str, quantity: int, product_name: str = "") -> int:
     """Set and verify quantity on the current product/cart page, or fail closed."""
     if not isinstance(quantity, int) or isinstance(quantity, bool) or not 1 <= quantity <= MAX_BULK_QUANTITY:
@@ -237,6 +297,13 @@ def set_checkout_quantity(driver: Any, store: str, quantity: int, product_name: 
     store_key = store.strip().lower().replace(" digital", "").replace(" ", "")
     if store_key == "amazon" and _amazon_cart_quantity(driver, quantity) == quantity:
         return quantity
+    if store_key == "flipkart":
+        got = _flipkart_cart_quantity(driver, quantity)
+        if got == quantity:
+            return quantity
+        if got is not None:
+            raise BulkQuantityError(f"Flipkart kept the quantity at {got}, not {quantity} (store limit for this item?). "
+                                    "Checkout was stopped before payment.")
     elements = _find_visible_quantity_elements(driver, store_key, product_name)
     if len(elements) > 1:
         raise BulkQuantityError(

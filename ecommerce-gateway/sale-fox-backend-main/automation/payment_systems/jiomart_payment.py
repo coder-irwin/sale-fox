@@ -7,12 +7,13 @@ Handles:
 - UPI & Card injection
 """
 
+import re
 import time
 import logging
 from typing import Dict, Any, Optional
 from selenium.webdriver.common.by import By
 
-from .base_payment import BasePaymentSystem, get_configured_card
+from .base_payment import BasePaymentSystem, bank_names, get_configured_card, stop_if_card_check
 
 logger = logging.getLogger("JioMartPaymentSystem")
 
@@ -45,6 +46,8 @@ class JioMartPaymentSystem(BasePaymentSystem):
             return self._pay_cod(driver, engine, product_name)
         if "upi" in p_meth:
             return self._pay_upi(driver, engine, product_name, upi_id)
+        if "netbank" in p_meth:
+            return self.pay_netbanking(driver, engine, product_name)
         return self._pay_card(driver, engine, product_name, card_index, custom_card)
 
     def _advance_to_payment(self, driver, engine, timeout: int = 30) -> None:
@@ -245,7 +248,87 @@ class JioMartPaymentSystem(BasePaymentSystem):
         )
         return True
 
-    def _pay_card(self, driver, engine, product_name: str, card_index: int, custom_card) -> bool:
+    # ---------------- JioOnePay (payments.jio.com; JioMart and Reliance Digital), observed 8 Dec 2026 ----------------
+    # Cards: "Credit/Debit/ATM Card" section -> "Add new card" -> its "Proceed" -> form (cardNumber, cc-expiry MM/YY,
+    # cvc, cc-name). Net banking: one row per bank (Axis, HDFC, ICICI, SBI, Kotak, PNB; "View all" for more), each
+    # with its own "Pay ₹<total>" button. Every "Pay ₹…" click is a final step for review_guard.
+    _NEW_CARD_JS = """const bs=[...document.querySelectorAll('button')].filter(b=>b.offsetParent);
+      const i=bs.findIndex(b=>/^add new card/i.test((b.innerText||'').trim())); if(i<0) return 'none';
+      bs[i].click(); return 'clicked';"""
+    _PROCEED_JS = """const bs=[...document.querySelectorAll('button')].filter(b=>b.offsetParent);
+      const i=bs.findIndex(b=>/^add new card/i.test((b.innerText||'').trim()));
+      const p=i<0?null:bs.slice(i+1).find(b=>/^proceed$/i.test((b.innerText||'').trim()));
+      if(!p) return false; p.scrollIntoView({block:'center'}); p.click(); return true;"""
+    _PAY_AFTER_JS = """const a=arguments[0];
+      return [...document.querySelectorAll('button')].find(b => b.offsetParent && /^pay\\s*(₹|rs)/i.test((b.innerText||'').trim())
+        && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) || null;"""
+
+    def open_new_card_form(self, driver, engine) -> bool:
+        for _ in range(15):
+            if driver.execute_script(self._NEW_CARD_JS) == "clicked":
+                time.sleep(1.2)
+                if driver.execute_script(self._PROCEED_JS):
+                    time.sleep(2)
+                    return True
+            time.sleep(1)
+        return False
+
+    def _click_pay_after(self, driver, anchor) -> bool:
+        """The 'Pay ₹…' button that belongs to `anchor` (the next one after it on the page); guarded final step."""
+        button = driver.execute_script(self._PAY_AFTER_JS, anchor)
+        if button is None:
+            return False
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+        return bool(self.click_element_hard(driver, button))
+
+    def _left_gateway(self, driver, seconds: int = 25) -> bool:
+        for _ in range(seconds):
+            if "payments.jio.com" not in (driver.current_url or "") or len(driver.window_handles) > 1:
+                return True
+            time.sleep(1)
+        return False
+
+    def pay_netbanking(self, driver, engine, product_name: str, store: str = "JioMart") -> bool:
+        bank = str((getattr(engine, "run_context", None) or {}).get("bank_name") or "").strip()
+        if not bank:
+            raise RuntimeError("Choose the bank for Net Banking. Nothing was paid.")
+        find = """const names=arguments[0].map(n=>n.toLowerCase());
+          return [...document.querySelectorAll('button,li,[role=button],label')].find(b => b.offsetParent &&
+            names.includes((b.innerText||'').trim().split('\\n')[0].toLowerCase())) || null;"""
+        row = None
+        for _ in range(20):
+            row = driver.execute_script(find, bank_names(bank))
+            if row is not None:
+                break
+            if not getattr(self, "_viewed_all", False) and self._click_label(driver, "view all"):
+                self._viewed_all = True
+                time.sleep(2)
+                continue
+            time.sleep(1)
+        self._viewed_all = False
+        if row is None:
+            raise RuntimeError(f"{store}'s payment page (JioOnePay) lists no '{bank}' for Net Banking. Nothing was paid.")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", row)
+        driver.execute_script("arguments[0].click();", row)  # choosing the bank row is not a payment
+        time.sleep(1)
+        engine.log(f"Net Banking: {bank} chosen on JioOnePay. Its 'Pay' button is the final step (needs approval).", "ACTION")
+        pay_text = driver.execute_script("const b = arguments[0]; return b ? b.innerText : '';",
+                                         driver.execute_script(self._PAY_AFTER_JS, row)) or ""
+        amount = re.search(r"₹\s*[\d,]+(?:\.\d+)?", pay_text)
+        if amount and isinstance(getattr(engine, "run_context", None), dict):
+            engine.run_context["checkout_total_text"] = amount.group(0).replace(" ", "")  # shown at the approval pause
+        if not self._click_pay_after(driver, row):
+            raise RuntimeError(f"JioOnePay showed no 'Pay' button for {bank}. Nothing was paid.")
+        if not self._left_gateway(driver):
+            engine.log("The bank page did not open within 25 s; check the window.", "WARNING")
+        engine.finish_flow(
+            success=True, status_title="Awaiting your bank login",
+            reason=f"{store}: Net Banking with {bank} approved; log in and confirm on the bank's page in the window on your "
+                   "second screen. The order is confirmed here once the payment succeeds.",
+            card_last4="NETBANKING", product_name=product_name, status="awaiting_bank")
+        return True
+
+    def _pay_card(self, driver, engine, product_name: str, card_index: int, custom_card, store: str = "JioMart") -> bool:
         card = get_configured_card(engine, card_index, custom_card)
         number = "".join(char for char in str(card.get("number", "")) if char.isdigit())
         last4 = number[-4:]
@@ -255,12 +338,13 @@ class JioMartPaymentSystem(BasePaymentSystem):
         if len(number) < 12 or not expiry or not cvv:
             raise ValueError("The selected card is missing its number, expiry, or CVV.")
 
-        engine.log(f"Opening JioMart cards for the selected card ending in {last4}.", "ACTION")
+        engine.log(f"Opening {store} cards for the selected card ending in {last4}.", "ACTION")
         if self._click_label(driver, last4):
-            engine.log(f"Chose the saved JioMart card ending in {last4}.", "SUCCESS")
+            engine.log(f"Chose the saved {store} card ending in {last4}.", "SUCCESS")
         else:
             opened = (
-                self._click_label(driver, "credit / debit card")
+                self.open_new_card_form(driver, engine)
+                or self._click_label(driver, "credit / debit card")
                 or self._click_label(driver, "credit/debit card")
                 or self._click_label(driver, "debit / credit card")
                 or self._click_label(driver, "add a new card")
@@ -268,31 +352,36 @@ class JioMartPaymentSystem(BasePaymentSystem):
             if not opened:
                 engine.log("Card option label was not found. Looking for the card form directly.", "WARNING")
             time.sleep(1.0)
+            stop_if_card_check(driver, engine, store)  # card check mode ends here: nothing typed
             if not self._fill_card(driver, number, holder, expiry, cvv, last4):
                 raise RuntimeError(
                     f"Could not enter the selected card ending in {last4}. Payment was not submitted."
                 )
             engine.log(f"Entered the selected card ending in {last4}.", "SUCCESS")
 
+        anchor = next((e for e in driver.find_elements(By.CSS_SELECTOR, "input[name='cardNumber'], input[autocomplete='cc-number']")
+                       if e.is_displayed()), None)
         if not (
-            self._click_label(driver, "pay now")
+            (anchor is not None and self._click_pay_after(driver, anchor))
+            or self._click_label(driver, "pay now")
             or self._click_label(driver, "place order")
             or self._click_label(driver, "make payment")
         ):
-            raise RuntimeError("JioMart did not show a Pay button after the selected card was applied.")
-        engine.log(f"Submitted the selected card ending in {last4}. Complete any bank verification in the browser.", "SUCCESS")
+            raise RuntimeError(f"{store} did not show a Pay button after the selected card was applied.")
+        engine.log(f"Submitted the card ending in {last4}. The bank's OTP page follows.", "SUCCESS")
         confirmed, order_id = self.watch_order_confirmation(driver, timeout=12)
         engine.finish_flow(
             success=confirmed,
-            status_title="JioMart Order Confirmed" if confirmed else "JioMart Payment Awaiting Authorization",
+            status_title=f"{store} Order Confirmed" if confirmed else "Awaiting card OTP",
             reason=(
                 f"Order confirmation detected{f' ({order_id})' if order_id else ''}."
                 if confirmed
-                else f"Card ending in {last4} was submitted. Complete any bank verification in the visible browser."
+                else f"Card ending in {last4} was submitted. Enter the bank OTP in the window on your second screen; "
+                     "the order is confirmed here once the payment succeeds."
             ),
             card_last4=last4,
             product_name=product_name,
-            status=None if confirmed else "awaiting_confirmation",
+            status=None if confirmed else "awaiting_bank",
         )
         return True
 

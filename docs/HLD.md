@@ -1,69 +1,107 @@
-# Sale-Fox: High-Level Design (HLD)
-**Version:** 7 Dec 2026 (replaces the 6 Dec version, now in `docs/archive/`).
+# Scalefox (Sale-Fox) — High-Level Design
 
-**Status labels:**
-- ✅ verified live
-- 🧪 verified with tests / dry run
-- 📋 not built
+Updated 9 Dec 2026 from the code in `ecommerce-gateway/`. Every component named here exists in that tree.
 
 ## 1. Purpose
-Sale-Fox is a price-intelligence and purchasing gateway for Indian e-commerce stores, built for one operator team running on one machine. It does five things:
-1. search any product on 10 stores at once;
-2. show real prices plus every bank offer, with the price after each offer and whether it applies;
-3. watch prices and alert on real drops;
-4. buy through the stores' own checkouts with several IDs / GSTINs / payment methods, singly or in bulk, **always pausing for human approval before the final click**;
-5. track every order (ID, account, GST, address, status, live tracking, cancel).
+
+One local web app that lets an operator (the client's buying team):
+
+1. search a product on 10 Indian stores at once and compare every listing, colour, storage, bank offer and GST
+   invoice availability;
+2. order it on the 5 ordering stores (Amazon, Flipkart, JioMart, Croma, Reliance Digital) with a bot that drives
+   the store's own website in the operator's signed-in browser profiles;
+3. buy in bulk: N units split into orders of K units, rotated over several store accounts;
+4. track, cancel and audit every order, and get price-drop alerts.
+
+The bot never pays on its own: every order stops at the store's final button until a person approves it in the
+dashboard, and every payment (UPI QR scan, card OTP, bank login) is done by the person.
 
 ## 2. Context
+
 ```
- Operator (browser) ──► Sale-Fox dashboard (React, served by Flask on 127.0.0.1:5077)
-                              │  token cookie / header
-                              ▼
-                      Flask API (app.py + security.py)
-     ┌──────────────┬────────┴─────────┬──────────────────┬────────────────┐
-  scraper registry   offers / GST       checkout engines    schedulers        SQLite
-  (10 stores)        (price_breakdown)  (Selenium, per-     (price watch,     (data/salefox.sqlite3)
-     │                  │                store profiles)     tracking, health)
-     ▼                  ▼                   ▼
-  store websites / official-store APIs   store checkouts in the operator's signed-in Chrome profiles
-                                          (stop at approval / payment boundary)
+ Operator (browser) ──HTTP──▶ Flask app (127.0.0.1:5077) ──▶ SQLite (orders, bulk jobs, prices, alerts, audit)
+        ▲                         │
+        │ live view / QR /        ├──▶ Search & compare: store websites / product APIs (10 stores)
+        │ approval bar            └──▶ Checkout automation: Selenium → Chrome, one profile per store account
+        │                                   (background headless, or a visible window on the second screen
+        └───────────────────────────────────  when a person must log in / enter an OTP)
+ Person's phone (UPI app, bank OTP) ──────▶ store / bank pages (never through the app)
 ```
-External systems:
-- the 10 store websites;
-- rediffmail inboxes (OTP reading, read-only);
-- SMTP (optional);
-- the operator's banks / UPI apps (operator only, never automated).
 
-## 3. Capability status (7 Dec 2026)
-| Store | Search | Offers / GST | Checkout |
-|---|---|---|---|
-| Flipkart | ✅ | ✅ offers grid; GST via checkout probe | ✅ COD placed + cancelled; ✅ UPI / Net Banking boundary; card check |
-| Amazon | ✅ | ✅ "See all offers" | ✅ COD placed + cancelled; ✅ Net Banking boundary; UPI not offered on tested order |
-| Croma | ✅ | ✅ (browser profile) | 🧪 code; disabled by default |
-| JioMart | ✅ | ✅ (browser profile) | 🧪 |
-| Reliance Digital | ✅ via browser profile (plain HTTP is 403) | ✅ | 🧪 |
-| Samsung | ✅ (no invented prices) | listed price only | 🧪 |
-| Apple, vivo, OPPO, Mi | ✅ live official-store data | listed price only | 📋 (compare only) |
+Everything runs on one Mac. The signed-in Chrome profiles (`~/.sale-fox/chrome-profiles/<store>/account_N`) are the
+store sessions; the app stores no store passwords.
 
-## 4. Key qualities
-- **Honest data:** every price is live, with source / time provenance and store status codes (SUCCESS, NO_MATCH, BLOCKED_BY_STORE …). No hard-coded catalogues or invented prices.
-- **Safety:**
-  - human approval with a one-time nonce before the final click;
-  - price-jump block;
-  - nothing paid by the bot (UPI / bank / card steps stay with the person);
-  - no card numbers, passwords or OTPs stored.
-- **Security:** localhost bind, token + HttpOnly cookie, Host / Origin checks, CORS allowlist, rate limits, masked personal data, audit log.
-- **Reliability:** SQLite with WAL and versioned migrations; bulk jobs persisted with idempotency keys, reconciliation and restart recovery.
+## 3. Components
 
-## 5. Deployment
-Single machine (operator's Mac). Docker is provided for the API / dashboard / scrapers. Checkout automation needs the operator's signed-in Chrome profiles, so it runs on the host (see DEPLOYMENT_GUIDE.md).
+| Component | Code | Responsibility |
+|---|---|---|
+| Web UI | `sale-fox-frontend-main/src` (React + Vite, built to `dist/`, served by Flask) | Search, compare, order window (single + bulk), Orders, Price Alerts, Store Health, Settings |
+| API server | `sale-fox-backend-main/app.py`, `security.py` | REST API, auth token / session cookie, Host/Origin checks, rate limits, background schedulers |
+| Search | `scraper_registry.py`, `scrapers/`, `product_query.py`, `product_identity.py` | Parallel search on 10 stores, product identity (brand/model/storage/colour), relevance ranking |
+| Compare & offers | `compare_everywhere.py`, `price_breakdown.py`, `product_details.py` | Same model on every store; bank offers with conditions; GST invoice availability |
+| Checkout automation | `automation/unified_automation.py` | One `AutomationEngine` per store: browser profile, cart, address, GST, payment step, result |
+| Payment steps | `automation/payment_systems/*` | Store-specific payment pages (COD, UPI QR, cards, net banking) |
+| Approval guard | `automation/review_guard.py` | Intercepts any click on a final button ("Place order", "Pay ₹…", "Generate QR code", …) and waits for approval |
+| Payment watcher | `automation/upi_watch.py` | After approval: shows the store's QR in the UI and watches the store page for paid / failed / expired |
+| Bulk runner | `automation/bulk_runner.py`, `automation/bulk_quantity.py` | Bulk plans, account rotation, idempotent units, pause/resume/stop, rehearsal mode |
+| Accounts & GST | `automation/accounts.py` (`accounts.json`, git-ignored) | Login ID and default GSTIN per store profile; GSTIN validation |
+| Order log | `automation/order_log.py`, `db.py` | Every run recorded with store, profile, GST, amount, order ID, status, event history |
+| Tracking | `order_tracking.py` | Reads each store's My Orders (every 3 h / on demand) |
+| Cancellation | `order_cancel.py` | Cancels an order on Flipkart, Amazon, JioMart or Croma from the dashboard, verified on the store |
+| Price alerts | `price_watch.py` | Watched products re-checked every 30 min; drop alerts |
+| Store health | `store_health.py` | Real test search + product page per ordering store every 6 h |
+| OTP mailbox | `otp_mailbox.py` | Reads Flipkart login OTPs from the account's rediffmail inbox |
 
-## 6. Related documents
-- LLD.md
-- ARCHITECTURE.md
-- ARCHITECTURE_DECISIONS.md
-- API_DOCUMENTATION.md
-- DATABASE_DESIGN.md
-- SECURITY_REVIEW.md
-- PURCHASING_WORKFLOW.md
-- BULK_PURCHASING_DESIGN.md
+## 4. Key flows
+
+**Search → compare.** `POST /api/brands/<slug>/scrape` per store (the UI starts all 10 in parallel) → listings are
+grouped into one card per product → `POST /api/compare-everywhere` finds the same model on every store →
+`POST /api/offers/compare` reads bank offers and GST availability (cached 15 min).
+
+**Single order.** `POST /api/automation/<store>/start` → engine opens the profile, empties the cart of other items,
+adds the product, sets quantity, address (delivery PIN 110058 by default), GST, payment method → the approval guard
+pauses at the final button (`final_pending` in `/status`, with the store's own total) → the person presses Approve
+(`/approve-final` with the one-time `approval_id`) or Stop → result read from the store page (order ID) → order log.
+UPI / bank / card results go to the payment watcher, which marks the order Confirmed only when the store shows it.
+
+**Bulk.** `POST /api/automation/<store>/bulk/start` with total units, units per order and profiles → the plan is
+persisted (`bulk_jobs`, `bulk_items`) → each unit runs the single-order flow on its profile, each approval shown in
+the UI → a paid UPI order continues automatically; failures stop or pause the batch; rehearsal stops every unit at its
+final step.
+
+**After the order.** Tracking reads My Orders; Cancel runs the store's own cancel flow and verifies it; price watches
+and store health run on schedules.
+
+## 5. Safety design (why the bot cannot buy by itself)
+
+1. Approval guard on every final click (button text, element under the pointer, keyboard Enter, scripted clicks),
+   plus explicit `confirm_final()` for clicks without "pay" wording (Croma's bank tile, JioMart's
+   "Pay cash on delivery" on its cart page, Reliance "Pay Now").
+2. Approval needs the one-time `approval_id` shown with the store's total; a price-jump warning is shown when the
+   checkout total is far above the searched price.
+3. Fail-closed checks before payment: right product and quantity in the cart, delivery address, GSTIN on the order.
+4. Payment secrets stay with the person: UPI PIN, card OTP and bank login happen on the store/bank page; card
+   numbers are only typed from the operator's own configured cards (test runs use "card check", which stops at the
+   card form).
+5. Bulk is idempotent: each unit has an idempotency key; an approved-but-unconfirmed unit is never retried
+   automatically (REQUIRES_REVIEW).
+
+## 6. Deployment
+
+Single Mac (`tools/run_app.sh`): builds the UI, starts Flask on 127.0.0.1:5077 with background Chrome profiles; a
+visible window opens on the configured second screen only for steps a person must do (bank login, OTP, manual login).
+`Dockerfile` / `docker-compose.yml` run the API only (no store browsers). Hosting for remote access is not decided.
+
+## 7. Store coverage
+
+| Store | Search | Compare/offers | Order | Bulk | GST | Track | Cancel |
+|---|---|---|---|---|---|---|---|
+| Amazon | ✅ | ✅ | ✅ | ✅ | needs Amazon Business | ✅ | ✅ |
+| Flipkart | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| JioMart | ✅ | ✅ | ✅ | ✅ | ✅ (GST register check) | ✅ | ✅ |
+| Croma | ✅ | ✅ | ✅ (no COD) | ✅ | ✅ | ✅ | ✅ |
+| Reliance Digital | ✅ | ✅ | ✅ (no COD on low-value items) | ✅ (1 account) | blocked by Reliance's GST check | ✅ | – |
+| Samsung, Apple, vivo | ✅ | ✅ | code exists, no accounts | – | – | – | – |
+| OPPO, Mi | ✅ | ✅ | – | – | – | – | – |
+
+Details per store: `docs/STORE_INTEGRATIONS.md`. Module internals: `docs/LLD.md`. Endpoints: `docs/API_DOCUMENTATION.md`.

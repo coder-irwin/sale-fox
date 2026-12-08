@@ -168,6 +168,7 @@ class AutomationEngine:
                 "otp_target": self.state.get("otp_target"),
                 "final_pending": self.state.get("final_pending"),
                 "final_approval_required": review_guard.require_approval(),
+                "upi": self.state.get("upi"),
             }
 
     @property
@@ -277,7 +278,7 @@ class AutomationEngine:
                     CUSTOMER.get("address"), CUSTOMER.get("city"), CUSTOMER.get("state"), CUSTOMER.get("pincode"),
                 ) if part
             )
-            append_order({
+            row = append_order({
                 "store": self.brand,
                 "account": context.get("account", self.state.get("account", "")),
                 "login_email": context.get("login_email") or CUSTOMER.get("email", ""),
@@ -299,6 +300,7 @@ class AutomationEngine:
                                if context.get("final_total") else None),
             })
             context["recorded"] = True
+            context["recorded_at"] = (row or {}).get("recorded_at")
         except Exception:
             logger.exception("Could not write the order-tracking log.")
 
@@ -507,6 +509,9 @@ class AutomationEngine:
         status: str | None = None,
     ):
         """Set final state and emit a minimal local notification."""
+        if self.cancel_event.is_set() and not getattr(self, "final_approved", False):
+            # Stopped before approval: nothing may be reported as paid / placed (8 Dec 2026 a Flipkart step did).
+            raise AutomationCancelled("Stopped by the user before the final step was approved. Nothing was submitted.")
         if success and status is None:
             # A "confirmed" result must carry a NEW order number. On 7 Dec 2026 Amazon accepted the click but created
             # no order (2nd / 3rd identical COD order within minutes), and the bot reported the earlier order's ID
@@ -543,6 +548,16 @@ class AutomationEngine:
                 "instructions": "Review the open browser before taking any further action.",
             }
         self.record_order(final_status, status_title, reason, card_last4, product_name)
+        if final_status in ("awaiting_upi_qr", "awaiting_bank"):
+            # UPI: show the store's QR large in our window. Bank / card: the person logs in / enters the OTP in the
+            # visible window. Either way the store page is watched for paid / failed / expired.
+            import upi_watch
+            total = (self.run_context or {}).get("final_total")
+            kind = "upi" if final_status == "awaiting_upi_qr" else "bank"
+            upi_watch.start_watch(self, amount=f"₹{total:,.0f}" if isinstance(total, (int, float)) else "", kind=kind,
+                                  seconds=upi_watch.WATCH_SECONDS if kind == "upi" else upi_watch.BANK_WATCH_SECONDS)
+            self.log("Showing the UPI QR in this window; watching the store page until the payment is done." if kind == "upi"
+                     else "Waiting for the bank payment in the window on your second screen; watching for the result.", "HANDOFF")
 
         self.log(
             "Automation is waiting for store or payment confirmation."
@@ -605,6 +620,305 @@ def _amazon_empty_active_cart(driver, engine: AutomationEngine) -> int:
     return removed
 
 
+def _reliance_delivering_to(driver) -> str:
+    return driver.execute_script("""
+      const h = [...document.querySelectorAll('*')].find(e => e.childElementCount < 3 && /^Delivering to/i.test((e.innerText||'').trim()));
+      let box = h; for (let i = 0; box && i < 4 && (box.innerText||'').length < 60; i++) box = box.parentElement;
+      return box ? box.innerText : '';""") or ""
+
+
+def _reliance_use_delivery_pincode(driver, engine: AutomationEngine) -> None:
+    """Reliance 'Buy Now' keeps the last used address even after another one is set as default (8 Dec 2026: order
+    review said Greater Noida 201306 while [client locality] 110058 was the default). Pick the delivery-PIN address or stop."""
+    pin = CUSTOMER["pincode"] or os.environ.get("AUTOMATION_DEFAULT_PINCODE", "110058")
+    if pin in _reliance_delivering_to(driver):
+        engine.log(f"Reliance delivers to the {pin} address.", "SUCCESS")
+        return
+    engine.log(f"Reliance order review shows another address; switching to the {pin} address.", "ACTION")
+    change = [e for e in driver.find_elements(By.XPATH, "//*[normalize-space(.)='Change']") if e.is_displayed()]
+    if change:
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", change[0])
+        try:
+            change[0].click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", change[0])
+        time.sleep(3)
+        card = driver.execute_script("""const pin = arguments[0];
+          return [...document.querySelectorAll('[aria-label], label, li, div')].filter(e => e.offsetParent &&
+            ((e.getAttribute('aria-label')||'') + ' ' + (e.innerText||'')).includes(pin) && !/Delivering to/i.test(e.innerText||'') &&
+            (e.innerText||'').length < 400).sort((a, b) => (a.innerText||'').length - (b.innerText||'').length)[0] || null;""", pin)
+        if card is not None:
+            try:
+                card.click()
+            except Exception:
+                driver.execute_script("arguments[0].click();", card)
+            time.sleep(2)
+            for label in ("Deliver Here", "Deliver here", "Confirm", "Continue", "Save", "Done", "Use this address"):
+                buttons = [b for b in driver.find_elements(By.XPATH, f"//button[normalize-space(.)='{label}']") if b.is_displayed()]
+                if buttons:
+                    buttons[0].click()
+                    time.sleep(3)
+                    break
+    for _ in range(10):
+        if pin in _reliance_delivering_to(driver):
+            engine.log(f"Reliance now delivers to the {pin} address.", "SUCCESS")
+            return
+        time.sleep(1)
+    shown = " ".join(_reliance_delivering_to(driver).split())[:120]
+    raise RuntimeError(f"Reliance is delivering to '{shown}', not the {pin} address, and it could not be switched. "
+                       "Nothing was ordered; choose the address on Reliance's order review and run again.")
+
+
+
+def _browser_opened_message(engine, brand: str = "") -> str:
+    """Say where the store browser really is (the old message claimed a visible desktop window even when hidden)."""
+    name = brand or engine.brand
+    if os.environ.get("AUTOMATION_BROWSER_MODE", "").lower() == "background" and not getattr(engine, "show_browser", False):
+        return f"{name} store profile opened in the background (watch it in the live view)."
+    return f"{name} store profile opened in a visible Chrome window."
+
+_FLIPKART_ROWS_JS = """
+return [...document.querySelectorAll('*')].filter(e => e.offsetParent && e.childElementCount === 0 &&
+    /^save for later$/i.test((e.innerText || '').trim())).map(btn => {
+  let row = btn;
+  for (let i = 0; i < 10 && row; i++) { row = row.parentElement; if (row && /Qty:/.test(row.innerText || '') && (row.innerText || '').length > 60) break; }
+  return {btn, text: row ? (row.innerText || '').slice(0, 300) : ''};
+});
+"""
+
+
+def _flipkart_cart_only(driver, engine: AutomationEngine, product_name: str) -> None:
+    """A Flipkart cart order places EVERYTHING in the cart. Move every other item to 'Save for later' (the owner keeps
+    them) and refuse to continue if anything else remains. Found 8 Dec 2026: account 1's cart held 8 other items."""
+    # every word of the product title (colour and storage included): another colour of the same phone is another item
+    words = [w for w in re.findall(r"[a-z0-9]+", (product_name or "").lower()) if len(w) > 1]
+
+    def is_target(text: str) -> bool:
+        t = re.sub(r"[^a-z0-9]+", " ", (text or "").lower())
+        return bool(words) and all(re.search(rf"\b{re.escape(w)}\b", t) for w in words)
+
+    moved = 0
+    for _ in range(30):
+        rows = driver.execute_script(_FLIPKART_ROWS_JS) or []
+        others = [r for r in rows if not is_target(r.get("text", ""))]
+        if not others:
+            break
+        title = (others[0].get("text") or "").split("\n")
+        label = next((x for x in title if len(x) > 12 and not x.startswith(("Qty", "Deliver", "Top "))), "item")[:70]
+        engine.log(f"Flipkart cart: moving '{label}' to Save for later (not part of this order).", "WARNING")
+        btn = others[0]["btn"]
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", btn)
+        try:
+            btn.click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", btn)
+        moved += 1
+        time.sleep(2.5)
+        driver.get("https://www.flipkart.com/viewcart")
+        time.sleep(3)
+    rows = driver.execute_script(_FLIPKART_ROWS_JS) or []
+    others = [r for r in rows if not is_target(r.get("text", ""))]
+    if others or not rows:
+        raise RuntimeError("The Flipkart cart must hold only this product before a cart order "
+                           f"({len(others)} other item(s) left, {len(rows) - len(others)} of this product). Nothing was ordered.")
+    if moved:
+        engine.log(f"Moved {moved} other item(s) to Save for later; the cart now holds only this product.", "SUCCESS")
+    stock = " ".join(r.get("text", "") for r in rows).lower()
+    if "out of stock" in stock:
+        m = re.search(r"out of stock for (\d{6})", stock)
+        raise RuntimeError(f"Flipkart: '{product_name}' is out of stock{' for ' + m.group(1) if m else ''} "
+                           "(seen in the cart). Nothing was ordered; pick an in-stock colour or store.")
+
+
+
+def _jiomart_gst(driver, engine: AutomationEngine, gstin: str) -> None:
+    """JioMart cart (observed 8 Dec 2026): 'Add GSTIN' → 'Add GST Details' (input name=gstIn) → Confirm → 'GST Details'
+    (JioMart reads the business name, jurisdiction and Active status from the GST register) → Confirm → cart shows
+    'Get GST Invoice ✓ … GST invoice is enabled for this order' with the GSTIN. JioMart keeps the GSTIN on the cart for
+    later orders, so an order WITHOUT a GSTIN unticks 'Get GST Invoice'."""
+    def cart_text() -> str:
+        return driver.find_element(By.TAG_NAME, "body").text or ""
+
+    enabled = "gst invoice is enabled" in cart_text().lower()
+    if not gstin:
+        if enabled:
+            box = driver.execute_script("""const h = [...document.querySelectorAll('*')].find(e => e.childElementCount === 0 &&
+                /^Get GST Invoice$/.test((e.innerText || '').trim()));
+              let n = h; for (let i = 0; i < 6 && n; i++) { const c = n.querySelector('input[type=checkbox]'); if (c) return c; n = n.parentElement; }
+              return null;""")
+            if box is not None:
+                driver.execute_script("arguments[0].click();", box)
+                time.sleep(2)
+            if "gst invoice is enabled" in cart_text().lower():
+                raise RuntimeError("JioMart still has a GSTIN on this cart from an earlier order and it could not be removed. Nothing was ordered.")
+            engine.log("JioMart: removed the GSTIN left on the cart (this order has no GST invoice).", "INFO")
+        return
+    if enabled and gstin in cart_text():
+        engine.run_context["gst_verified_in_cart"] = gstin
+        engine.log(f"JioMart GST invoice already on for {gstin}.", "SUCCESS")
+        return
+    if enabled:  # another GSTIN is on the cart: "Change"
+        change = [e for e in driver.find_elements(By.XPATH, "//*[normalize-space(.)='Change']") if e.is_displayed()]
+        if change:
+            ActionChains(driver).move_to_element(change[-1]).click().perform()
+            time.sleep(3)
+    else:
+        add = [e for e in driver.find_elements(By.XPATH, "//*[normalize-space(.)='Add GSTIN']")
+               if e.is_displayed() and not e.find_elements(By.XPATH, ".//*[normalize-space(.)='Add GSTIN']")]
+        if not add:
+            raise RuntimeError("JioMart shows no 'Add GSTIN' option on this cart. Nothing was ordered.")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", add[0])
+        ActionChains(driver).move_to_element(add[0]).click().perform()
+        time.sleep(3)
+    field = [i for i in driver.find_elements(By.NAME, "gstIn") if i.is_displayed()]
+    if not field:
+        raise RuntimeError("JioMart's GST Number field did not open. Nothing was ordered.")
+    field[0].clear()
+    field[0].send_keys(gstin)
+    time.sleep(1)
+    for _ in range(2):  # 1) submit the number 2) confirm the details JioMart read from the GST register
+        confirm = [b for b in driver.find_elements(By.XPATH, "//button[normalize-space(.)='Confirm']") if b.is_displayed()]
+        if not confirm:
+            break
+        ActionChains(driver).move_to_element(confirm[0]).click().perform()
+        time.sleep(4)
+    text = cart_text()
+    if not ("gst invoice is enabled" in text.lower() and gstin in text):
+        problem = next((l.strip() for l in text.splitlines() if re.search(r"invalid|inactive|not valid|cancelled", l, re.I)), "")
+        raise RuntimeError(f"JioMart did not accept GSTIN {gstin}{': ' + problem if problem else ''}. Nothing was ordered.")
+    business = next((l.strip() for l in text.splitlines()[text.splitlines().index(next(l for l in text.splitlines() if gstin in l)) + 1:][:2] if l.strip() and "view details" not in l.lower()), "")
+    engine.run_context["gst_verified_in_cart"] = gstin
+    engine.log(f"JioMart GST invoice enabled: {gstin}{' · ' + business if business else ''}.", "SUCCESS")
+    _evidence_shot(driver, engine, "gst")
+
+
+def _reliance_gst(driver, engine: AutomationEngine, gstin: str) -> None:
+    """Reliance order review (observed 8 Dec 2026): a 'Get GST Invoice' box (.gst-wrapper, custom tick .checkbox-content)
+    → 'GST Number' field ('Enter 15 digit GST No.') → Reliance checks it live (/ext/raven-api/gst/validate/<GSTIN>?state=…).
+    Reliance draws the box, then removes it ~1 s later for products it gives no GST invoice on (iPhone 17 on 8 Dec), so
+    the decision is read after the page settles. Fail-closed: the order goes on only when Reliance accepted the GSTIN."""
+    if not gstin:
+        return
+    time.sleep(4)  # Reliance removes the box after its own check; read the settled page
+    if not driver.find_elements(By.CSS_SELECTOR, ".gst-wrapper"):
+        raise RuntimeError("Reliance Digital offers no GST invoice for this product (no 'Get GST Invoice' option at checkout). "
+                           "Remove the GSTIN or order it on another store. Nothing was ordered.")
+    def field():
+        return [i for i in driver.find_elements(By.CSS_SELECTOR, ".gst-wrapper input") if i.is_displayed()]
+    if not field():
+        tick = driver.find_element(By.CSS_SELECTOR, ".gst-wrapper .checkbox-content")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", tick)
+        ActionChains(driver).move_to_element(tick).click().perform()
+        time.sleep(2)
+    if not field():
+        raise RuntimeError("Reliance's GST Number field did not open. Nothing was ordered.")
+    f = field()[0]
+    driver.execute_script("arguments[0].value = '';", f)
+    f.clear()
+    f.send_keys(gstin)
+    if (f.get_attribute("value") or "").upper() != gstin:
+        raise RuntimeError(f"Reliance's GST field shows '{f.get_attribute('value')}', not {gstin}. Nothing was ordered.")
+    box_text = ""
+    for _ in range(12):  # Reliance's live check normally answers in 1-3 s
+        time.sleep(1)
+        box_text = " ".join(driver.find_element(By.CSS_SELECTOR, ".gst-wrapper").text.split())
+        if re.search(r"wrong|invalid|not valid|inactive|cancel", box_text, re.I) or len(box_text) > 60:
+            break
+    pay = [b for b in driver.find_elements(By.XPATH, "//button[normalize-space(.)='Pay Now']") if b.is_displayed()]
+    problem = re.search(r"(something went wrong|invalid[^.]*|not valid[^.]*|inactive[^.]*|cancel[^.]*)", box_text, re.I)
+    if problem or not pay or not pay[0].is_enabled():
+        _evidence_shot(driver, engine, "gst-refused")
+        why = problem.group(1) if problem else "Pay Now stayed disabled"
+        raise RuntimeError(f"Reliance Digital did not accept GSTIN {gstin} ('{why}' from Reliance's GST check). "
+                           "Stopped before payment; nothing was ordered. Try again later or order without GST.")
+    engine.run_context["gst_verified_in_cart"] = gstin
+    engine.log(f"Reliance GST invoice on: {gstin}{' · ' + box_text if box_text else ''}.", "SUCCESS")
+    _evidence_shot(driver, engine, "gst")
+
+
+def _evidence_shot(driver, engine: AutomationEngine, what: str) -> None:
+    """Local proof screenshot (analysis/evidence/<date>/); never published."""
+    try:
+        folder = Path(__file__).resolve().parents[3] / "analysis" / "evidence" / time.strftime("%Y-%m-%d")
+        folder.mkdir(parents=True, exist_ok=True)
+        name = f"{time.strftime('%H%M%S')}_{engine.brand.lower().replace(' ', '-')}_{what}_profile{engine.state.get('account')}.png"
+        driver.save_screenshot(str(folder / name))
+        engine.log(f"Evidence saved: {name}", "INFO")
+    except Exception:
+        pass
+
+
+_JIOMART_PAY_BUTTON_JS = """const want = arguments[0];
+return [...document.querySelectorAll('button')].find(b => b.offsetParent &&
+  (b.innerText || '').replace(/\\s+/g, ' ').trim().toLowerCase() === want) || null;"""
+
+
+def _jiomart_scheduled_cart(driver, engine: AutomationEngine) -> bool:
+    """JioMart 'scheduled delivery' carts (seen 9 Dec 2026 for a ₹199 cable) have no 'Proceed to pay': they show
+    'Pay cash on delivery' (places the order right there) and 'Pay online' (opens JioOnePay). False for normal carts."""
+    cod = online = None
+    for _ in range(20):
+        cod = driver.execute_script(_JIOMART_PAY_BUTTON_JS, "pay cash on delivery")
+        online = driver.execute_script(_JIOMART_PAY_BUTTON_JS, "pay online")
+        if cod is not None or online is not None:
+            break
+        if driver.execute_script(_JIOMART_PAY_BUTTON_JS, "proceed to pay") is not None:
+            return False
+        time.sleep(0.5)
+    if cod is None and online is None:
+        return False
+    method = str((engine.run_context or {}).get("payment_method") or "").lower()
+    if method == "cod":
+        if cod is None:
+            raise RuntimeError("COD not available: JioMart offers no Cash on Delivery for this cart (only 'Pay online'). "
+                               "Nothing was ordered.")
+        import review_guard
+        engine.log("JioMart cart: 'Pay cash on delivery' places the order directly (final step, needs approval).", "ACTION")
+        review_guard.confirm_final(driver, "Pay cash on delivery")  # the cart page is otherwise exempt from the guard
+        cod = driver.execute_script(_JIOMART_PAY_BUTTON_JS, "pay cash on delivery")
+        if cod is None:
+            raise RuntimeError("JioMart's 'Pay cash on delivery' button disappeared before it could be clicked. Nothing was ordered.")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", cod)
+        cod.click()
+        engine.log("Clicked JioMart 'Pay cash on delivery'.", "SUCCESS")
+        # JioMart then asks "Confirm payment by cash on delivery? Place order now and pay via cash/UPI upon receiving
+        # your order - Cancel / Proceed" (9 Dec 2026). Proceed belongs to the step the person just approved.
+        proceed = None
+        for _ in range(30):
+            body = (driver.execute_script("return document.body ? document.body.innerText : ''") or "").lower()
+            if "confirm payment by cash on delivery" in body:
+                proceed = driver.execute_script(_JIOMART_PAY_BUTTON_JS, "proceed")
+                if proceed is not None:
+                    break
+            time.sleep(0.5)
+        if proceed is not None:
+            proceed.click()
+            engine.log("Confirmed JioMart's 'Confirm payment by cash on delivery?' pop-up (Proceed).", "SUCCESS")
+        else:
+            engine.log("JioMart showed no cash-on-delivery confirm pop-up; reading the result.", "INFO")
+        engine.run_context["placed_from_cart"] = True
+        return True
+    if online is None:
+        raise RuntimeError("JioMart shows no 'Pay online' button for this cart. Nothing was ordered.")
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", online)
+    online.click()  # opens the JioOnePay payment page; nothing is paid here
+    engine.log("JioMart cart: 'Pay online' (opens the payment page).", "SUCCESS")
+    time.sleep(3)
+    return True
+
+
+def _finish_cart_order(driver, engine: AutomationEngine, brand_name: str, product_name: str) -> None:
+    """The order was placed from the cart (JioMart 'Pay cash on delivery'): read the store's confirmation."""
+    from payment_systems.base_payment import BasePaymentSystem
+    confirmed, order_id = BasePaymentSystem(brand_name).watch_order_confirmation(driver, timeout=25)
+    engine.finish_flow(
+        success=confirmed,
+        status_title="Order Confirmed (Cash on Delivery)" if confirmed else "Pay cash on delivery clicked - confirmation not seen",
+        reason=(f"{brand_name} order confirmed{f'! Order ID: {order_id}' if order_id else ''}." if confirmed
+                else f"Cash on Delivery was clicked on {brand_name}. Check the store's My Orders before trying again."),
+        card_last4="COD", product_name=product_name, status=None if confirmed else "awaiting_confirmation")
+
+
 def continue_from_bulk_cart(driver, engine: AutomationEngine, brand_name: str) -> None:
     """Advance from a verified cart quantity to the store's checkout flow."""
     checkout_labels = {
@@ -618,6 +932,28 @@ def continue_from_bulk_cart(driver, engine: AutomationEngine, brand_name: str) -
     }.get(brand_name, ())
     if not checkout_labels:
         raise ValueError(f"Bulk cart checkout is not configured for {brand_name}.")
+    if brand_name == "Flipkart":
+        # Flipkart cart (Dec 2026): "Place Order" is a styled div, not a <button>. On /viewcart it only opens checkout
+        # (review_guard exempts real cart pages); the final "Place Order" on the payment page still needs approval.
+        for _ in range(20):
+            target = driver.execute_script("""
+              const leaf = [...document.querySelectorAll('div,span,button')].filter(e => e.offsetParent && e.childElementCount === 0
+                && /^place order$/i.test((e.innerText || '').trim()))[0];
+              if (!leaf) return null;
+              let n = leaf;
+              for (let i = 0; i < 6 && n; i++) { if (n.tagName === 'BUTTON' || getComputedStyle(n).cursor === 'pointer') return n; n = n.parentElement; }
+              return leaf;""")
+            if target is not None:
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", target)
+                try:
+                    ActionChains(driver).move_to_element(target).click().perform()
+                except Exception:
+                    driver.execute_script("arguments[0].click();", target)
+                engine.log("Clicked Flipkart cart 'Place Order' (opens checkout; nothing is ordered yet).", "SUCCESS")
+                return
+            time.sleep(0.5)
+    if brand_name == "JioMart" and _jiomart_scheduled_cart(driver, engine):
+        return
     if brand_name == "Amazon":
         # The cart page can hold two carts: the main one ("Proceed to Buy" = input proceedToRetailCheckout) and an
         # Amazon Now / quick-delivery cart ("Proceed to Buy Now Items" = proceedToALMCheckout-*). Only the main cart.
@@ -641,17 +977,21 @@ def continue_from_bulk_cart(driver, engine: AutomationEngine, brand_name: str) -
         if any(b.is_displayed() for b in driver.find_elements(By.XPATH, f"//button[{any_label}] | //a[{any_label}]")):
             break
         time.sleep(0.5)
-    for label in checkout_labels:
-        xpath = (
-            f"//button[contains({text}, '{label}') or contains({value}, '{label}')]"
-            f" | //a[contains({text}, '{label}') or contains({value}, '{label}')]"
-        )
-        for button in driver.find_elements(By.XPATH, xpath):
-            if button.is_displayed() and button.is_enabled():
-                driver.execute_script("arguments[0].click();", button)
-                engine.log(f"Advanced from the {brand_name} cart to checkout.", "SUCCESS")
-                time.sleep(2)
-                return
+    # The button can be on screen but disabled for a moment while the cart recalculates (JioMart "Proceed to pay",
+    # 8 Dec 2026: the run gave up in the same second). Wait for an ENABLED one, up to 15 s.
+    for _ in range(30):
+        for label in checkout_labels:
+            xpath = (
+                f"//button[contains({text}, '{label}') or contains({value}, '{label}')]"
+                f" | //a[contains({text}, '{label}') or contains({value}, '{label}')]"
+            )
+            for button in driver.find_elements(By.XPATH, xpath):
+                if button.is_displayed() and button.is_enabled():
+                    driver.execute_script("arguments[0].click();", button)
+                    engine.log(f"Advanced from the {brand_name} cart to checkout.", "SUCCESS")
+                    time.sleep(2)
+                    return
+        time.sleep(0.5)
 
     if driver.find_elements(By.XPATH, f"//button[{text}='add address'] | //a[{text}='add address']"):
         raise RuntimeError(
@@ -720,7 +1060,7 @@ def run_apple_pipeline(
 
         # STEP 1: Launch visible Chrome
         driver = engine.launch_browser(account, initial_url=target_buy_url)
-        engine.log("SUCCESS: Chrome browser launched visibly on your desktop!", "SUCCESS")
+        engine.log(_browser_opened_message(engine), "SUCCESS")
         time.sleep(2)
 
         # STEP 2: Check Bag & Delete Previous Items if any
@@ -1072,7 +1412,7 @@ def run_croma_pipeline(
         
         # STEP 1: Launch Browser
         driver = engine.launch_browser(account, initial_url=target_nav_url)
-        engine.log("SUCCESS: Chrome browser launched visibly on your desktop for Croma!", "SUCCESS")
+        engine.log(_browser_opened_message(engine, "Croma"), "SUCCESS")
         time.sleep(2)
 
         # STEP 2: Product Page & Add to Cart
@@ -1464,15 +1804,32 @@ def run_croma_pipeline(
                         ad_in.send_keys(CROMA_CUSTOMER["house"] + ", " + CROMA_CUSTOMER["street"])
                         break
 
-            # Inject GST Number as requested by user
-            gst_val = gst_number or CROMA_CUSTOMER.get("gst_number", "")
-            for gst_in in driver.find_elements(By.XPATH, "//input[contains(@placeholder, 'GST') or contains(@id, 'gst') or contains(@name, 'gst')]"):
-                if gst_val and gst_in.is_displayed():
-                    gst_in.clear()
-                    gst_in.send_keys(gst_val)
-                    driver.execute_script("arguments[0].dispatchEvent(new Event('input', {bubbles: true}));", gst_in)
-                    engine.log("Configured GST number entered.", "SUCCESS")
-                    break
+            # GST invoice (shipping step 'GST Information (Optional) · GST Number', input name=billGSTNumber, seen
+            # 8 Dec 2026). Croma accepts any text there without checking it, so the GSTIN was already checked
+            # (format + check character) when the order started; here the field must end up holding exactly it.
+            gst_val = str(gst_number or "").strip().upper()
+            gst_fields = [g for g in driver.find_elements(By.XPATH, "//input[@name='billGSTNumber' or contains(@placeholder, 'GST')]") if g.is_displayed()]
+            if gst_val:
+                if not gst_fields:
+                    raise RuntimeError("Croma's 'GST Number' field was not on the shipping step. Nothing was ordered.")
+                g = gst_fields[0]
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", g)
+                g.click()
+                g.send_keys(Keys.COMMAND, "a")
+                g.send_keys(Keys.BACKSPACE)
+                g.send_keys(gst_val)
+                g.send_keys(Keys.TAB)
+                time.sleep(1)
+                if (g.get_attribute("value") or "").strip().upper() != gst_val:
+                    raise RuntimeError(f"Croma's GST field shows '{g.get_attribute('value')}', not {gst_val}. Nothing was ordered.")
+                engine.run_context["gst_verified_in_cart"] = gst_val
+                engine.log(f"Croma GST Number set to {gst_val} on the shipping step.", "SUCCESS")
+                _evidence_shot(driver, engine, "gst")
+            else:
+                for g in gst_fields:  # never carry a GSTIN into an order that did not ask for one
+                    if (g.get_attribute("value") or "").strip():
+                        g.click(); g.send_keys(Keys.COMMAND, "a"); g.send_keys(Keys.BACKSPACE)
+                        engine.log("Croma: cleared a GST number left in the field (this order has no GST invoice).", "INFO")
 
             # Click 'Proceed To Payment' button (Image 3)
             time.sleep(1)
@@ -1735,7 +2092,7 @@ def run_flipkart_pipeline(
 
             raise RuntimeError("No product link was given for this checkout. Nothing was ordered; start it from a product card.")
         driver = engine.launch_browser(account, initial_url=target_nav_url)
-        engine.log("SUCCESS: Chrome browser launched visibly on your desktop for Flipkart!", "SUCCESS")
+        engine.log(_browser_opened_message(engine, "Flipkart"), "SUCCESS")
         time.sleep(2.5)
 
         # Step 2: Deliverability & Product Check
@@ -1804,6 +2161,46 @@ def run_flipkart_pipeline(
                 how = "mouse-event click"
             engine.log(f"Clicked '{buy_el.text.strip() or wanted.title()}' on Flipkart ({how}).", "SUCCESS")
             buy_clicked = True
+        if quantity > 1:
+            # A dead "Add to cart" stays on screen when the variant cannot be bought here (8 Dec 2026, profile 4:
+            # "Out of stock · Not deliverable in your location"). Say so instead of failing later at the cart.
+            page_now = (driver.find_element(By.TAG_NAME, "body").text or "").lower()
+            for key, why in (("not deliverable in your location", "is not deliverable to this account's address"),
+                             ("currently unavailable", "is currently unavailable"), ("sold out", "is sold out")):
+                if key in page_now:
+                    raise RuntimeError(f"Flipkart: '{product_name}' {why}. Nothing was ordered; pick another variant or account.")
+        if buy_el:
+            pass
+        elif quantity > 1:
+            # New layout (8 Dec 2026): no "Add to cart" text; a 44x44 icon-only cart button sits left of
+            # "Buy with EMI" / "Buy now". Find it from the "Buy now" button and click it.
+            icon = driver.execute_script("""
+              const buy = [...document.querySelectorAll('*')].filter(e => e.offsetParent && /^buy now/i.test((e.innerText||'').trim())
+                && (e.innerText||'').length < 40).sort((a, b) => a.innerText.length - b.innerText.length)[0];
+              if (!buy) return null;
+              const by = buy.getBoundingClientRect();
+              let n = buy;
+              for (let i = 0; i < 12 && n; i++) {
+                const prev = n.previousElementSibling;
+                if (prev) {
+                  const r = prev.getBoundingClientRect();
+                  if (r.width >= 28 && r.width <= 70 && r.height >= 28 && r.height <= 70 && !(prev.innerText || '').trim()
+                      && prev.querySelector('svg, img') && Math.abs(r.top - by.top) < 60 && r.left < by.left) return prev;
+                }
+                n = n.parentElement;
+              }
+              return null;""")
+            if icon is not None:
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", icon)
+                try:
+                    ActionChains(driver).move_to_element(icon).click().perform()
+                except Exception:
+                    driver.execute_script("arguments[0].click();", icon)
+                engine.log("Clicked Flipkart's cart button (icon next to 'Buy now').", "SUCCESS")
+                buy_clicked = True
+                time.sleep(2)
+            else:
+                engine.log("No 'Add to cart' button or cart icon on the Flipkart page.", "INFO")
         else:
             engine.log(f"No '{wanted.title()}' button on the Flipkart page; checking whether checkout is already open.", "INFO")
 
@@ -1874,6 +2271,7 @@ def run_flipkart_pipeline(
                 raise RuntimeError("Could not add the Flipkart item to cart; checkout was stopped.")
             driver.get("https://www.flipkart.com/viewcart")
             time.sleep(2.5)
+            _flipkart_cart_only(driver, engine, product_name)
             set_checkout_quantity(driver, "Flipkart", quantity, product_name)
             engine.log(f"Verified the Flipkart cart quantity: {quantity}.", "SUCCESS")
             continue_from_bulk_cart(driver, engine, "Flipkart")
@@ -2125,6 +2523,10 @@ def _jiomart_set_location(driver, engine, pincode: str) -> None:
 def _click_purchase_button(driver, engine, brand_name: str, quantity: int) -> str:
     """Click the store's own Buy Now / Add to Cart for THIS product (never a 'frequently bought together' button)."""
     selectors = _PURCHASE_SELECTORS.get(brand_name.lower(), _DEFAULT_PURCHASE)["bulk" if quantity > 1 else "single"]
+    for _ in range(16):  # the product page can render its buttons late (9 Dec 2026, Reliance 2nd order): ~8 s
+        if any(_visible(driver, xp) for xp in selectors):
+            break
+        time.sleep(0.5)
     for xpath in selectors:
         elements = _visible(driver, xpath)
         if not elements:
@@ -2337,7 +2739,7 @@ def run_generic_store_pipeline(
             # never browse the store homepage pretending to check out: say what is missing
             raise RuntimeError("No product link was given for this checkout. Nothing was ordered; start it from a product card.")
         driver = engine.launch_browser(account, initial_url=target_nav_url)
-        engine.log(f"SUCCESS: Chrome browser launched visibly on your desktop for {brand_name}!", "SUCCESS")
+        engine.log(_browser_opened_message(engine, brand_name), "SUCCESS")
         time.sleep(2)
 
         # Step 2: Clean Cart
@@ -2499,11 +2901,30 @@ def run_generic_store_pipeline(
                 return False
             return any(t in path for t in ("checkout", "/cart", "/buy", "payment", "/gp/buy", "/spc", "order-summary", "order-review", "address"))
 
+        go_to_cart = "//*[normalize-space()='Go to Cart' or normalize-space()='GO TO CART']"
+        if not (quantity > 1 or "cart" in clicked.lower()) and brand_name.lower() == "reliance digital":
+            # Reliance's Buy Now sometimes only puts the item in the cart and shows "Go to Cart" (8 Dec 2026);
+            # pressing Buy Now again then fails. Wait for checkout OR "Go to Cart" and continue through the cart.
+            for _ in range(16):
+                if on_checkout_page():
+                    break
+                if _visible(driver, go_to_cart):
+                    clicked = "Buy Now (item went to the cart)"
+                    engine.log("Reliance put the item in the cart ('Go to Cart'); continuing through the cart.", "INFO")
+                    break
+                time.sleep(0.5)
         if not (quantity > 1 or "cart" in clicked.lower()) and not on_checkout_page():
             # After a login the store often returns to the product page: press Buy Now again.
             driver.get(target_nav_url)
             time.sleep(3)
-            _click_purchase_button(driver, engine, brand_name, quantity)
+            try:
+                _click_purchase_button(driver, engine, brand_name, quantity)
+            except RuntimeError:
+                if not (brand_name.lower() == "reliance digital" and _visible(driver, go_to_cart)):
+                    raise
+                clicked = "Buy Now (item went to the cart)"
+                engine.log("Reliance shows 'Go to Cart': the item is in the cart; continuing through the cart.", "INFO")
+        if not (quantity > 1 or "cart" in clicked.lower()) and not on_checkout_page():
             for _ in range(10):
                 time.sleep(1)
                 if on_checkout_page():
@@ -2560,7 +2981,12 @@ def run_generic_store_pipeline(
             if quantity > 1:
                 set_checkout_quantity(driver, brand_name, quantity, product_name)
                 engine.log(f"Verified the {brand_name} cart quantity: {quantity}.", "SUCCESS")
+            if brand_name == "JioMart":
+                _jiomart_gst(driver, engine, str((engine.run_context or {}).get("gst_number") or "").strip().upper())
             continue_from_bulk_cart(driver, engine, brand_name)
+            if (engine.run_context or {}).get("placed_from_cart"):
+                _finish_cart_order(driver, engine, brand_name, product_name)
+                return
             time.sleep(3)
             if _store_needs_login(driver, brand_name):
                 _wait_for_store_login(driver, engine, brand_name, account)
@@ -2595,6 +3021,10 @@ def run_generic_store_pipeline(
 
         time.sleep(2)
 
+        if brand_name == "Reliance Digital" and "order-review" in (driver.current_url or ""):
+            _reliance_use_delivery_pincode(driver, engine)
+            _reliance_gst(driver, engine, str((engine.run_context or {}).get("gst_number") or "").strip().upper())
+
         page_now = driver.find_element(By.TAG_NAME, "body").text.lower()
         if any(k in page_now for k in ("please add delivery address", "no address available", "add a new address to continue")):
             raise RuntimeError(
@@ -2604,7 +3034,8 @@ def run_generic_store_pipeline(
 
         # GST invoice: only placed when the GSTIN is visibly on the order (fail-closed).
         gst_requested = (engine.run_context or {}).get("gst_number", "")
-        if gst_requested:
+        # JioMart shows the GSTIN only in the cart (verified there by _jiomart_gst); its payment page never repeats it.
+        if gst_requested and (engine.run_context or {}).get("gst_verified_in_cart") != gst_requested:
             if gst_requested not in driver.find_element(By.TAG_NAME, "body").text:
                 raise RuntimeError(
                     f"GST invoice requested ({gst_requested}) but it is not selected on this {brand_name} checkout. "
@@ -2735,7 +3166,7 @@ CHECKOUT_DISABLED = {
              "(\"Something went wrong please try again after sometime\"). Croma is available for search and price comparison.",
 }
 
-ACTIVE_RUN_STATUSES = {"starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"}
+ACTIVE_RUN_STATUSES = {"starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_bank", "awaiting_confirmation"}
 
 
 def bulk_batch_active(engine: AutomationEngine) -> bool:
@@ -2812,7 +3243,11 @@ def validate_checkout_request(engine: AutomationEngine, brand_key: str, data: di
             card = get_configured_card(engine, card_index)
         except (OSError, ValueError) as exc:
             raise CheckoutRequestError(str(exc))
-        if card.get("test") and data.get("card_form_check") is True and brand_key in ("flipkart", "amazon"):
+        if card.get("test") and data.get("card_form_check") is True and brand_key == "reliance":
+            raise CheckoutRequestError(
+                "Card check is not possible on Reliance Digital: its card form appears only after 'Pay Now', and Reliance "
+                "records the order at that click. Nothing was started.")
+        if card.get("test") and data.get("card_form_check") is True and brand_key in ("flipkart", "amazon", "jiomart", "croma"):
             pass  # card check mode: the run stops at the store's card form; the dummy card is never typed
         elif card.get("test"):
             raise CheckoutRequestError(
@@ -2838,7 +3273,7 @@ def validate_checkout_request(engine: AutomationEngine, brand_key: str, data: di
             "Flipkart needs the legal business name registered with this GSTIN for a GST invoice "
             "(set gst_business_name in accounts.json or type it in the checkout form)."
         )
-    if gst_number and brand_key not in {"flipkart", "amazon", "croma"}:
+    if gst_number and brand_key not in {"flipkart", "amazon", "croma", "jiomart", "reliance"}:
         raise CheckoutRequestError(
             f"GST invoices are not automated for {engine.brand} yet; remove the GSTIN or use Flipkart/Amazon/Croma."
         )
@@ -2873,7 +3308,11 @@ def validate_checkout_request(engine: AutomationEngine, brand_key: str, data: di
         "expected_price": expected_price,
         "card_form_check": payment_method in {"cards", "card", "credit_debit"} and data.get("card_form_check") is True,
         "bank_name": bank_name if payment_method == "netbanking" else "",
+        "rehearsal": data.get("rehearsal") is True,  # a test run stopped at the final step: no person window
     }
+
+
+PERSON_PAYMENT_METHODS = {"netbanking", "cards", "card", "credit_debit", "emi"}
 
 
 def begin_run(engine: AutomationEngine, req: dict, batch: str = "") -> bool:
@@ -2881,6 +3320,13 @@ def begin_run(engine: AutomationEngine, req: dict, batch: str = "") -> bool:
     with engine.lock:
         if engine.state["status"] in ACTIVE_RUN_STATUSES:
             return False
+        import upi_watch
+        upi_watch.stop_watch(engine)
+        engine.state["upi"] = None
+        # Net banking / card payments need a person on the bank's page (login, OTP): that run gets a real window
+        # (on the second screen, AUTOMATION_WINDOW_POSITION). Card checks and rehearsals stop before it: no window.
+        engine.show_browser = (str(req.get("payment_method", "")).lower() in PERSON_PAYMENT_METHODS
+                               and not req.get("card_form_check") and not req.get("rehearsal"))
         engine.cancel_event.clear()
         engine.approval_event.clear()
         engine.final_approved = False
@@ -3135,7 +3581,12 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
                 request={k: v for k, v in data.items() if k not in ("confirm_total_units",)},
                 product_url=order_reqs[0].get("product_url", ""),
             )
+            # Rehearsal: every order runs to its final step on its profile and is stopped there (never approved),
+            # then the batch moves on. Proves bulk + profile switching without placing anything.
+            batch["rehearsal"] = data.get("rehearsal") is True
             engine.bulk = batch
+        if batch["rehearsal"]:
+            engine.log(f"Bulk {batch['id']} is a REHEARSAL: each order stops at its final step; nothing will be ordered.", "ACTION")
         engine.log(
             f"Bulk purchase {batch['id']}: {total_units} units as {len(order_reqs)} orders "
             f"(max {units_per_order}/order, profiles {accounts}).",

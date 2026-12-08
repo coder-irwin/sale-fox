@@ -60,10 +60,11 @@ class StoreHealthTests(unittest.TestCase):
     def test_missing_prices_or_detail_fields_is_degraded(self):
         bad = [{"title": "x", "price_num": 0, "url": "https://x"}] + GOOD
         out = sh.run_checks(fake_search({"amazon": bad}),
-                            fake_details({**FULL, "flipkart": {"delivery": None, "bank_offers": [1], "seller": "S"}}))
+                            fake_details({**FULL, "flipkart": {"delivery": None, "bank_offers": None, "seller": "S"}}))
         self.assertEqual(out["stores"]["amazon"]["status"], "degraded")
         self.assertEqual(out["stores"]["flipkart"]["status"], "degraded")
-        self.assertEqual(out["stores"]["flipkart"]["detail_fields_missing"], ["delivery"])
+        # Flipkart delivery is no longer expected (needs a chosen location); missing bank offers still degrade
+        self.assertEqual(out["stores"]["flipkart"]["detail_fields_missing"], ["bank_offers"])
 
     def test_alert_only_when_status_gets_worse(self):
         sh.run_checks(fake_search({}), fake_details(FULL))

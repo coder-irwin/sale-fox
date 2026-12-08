@@ -12,24 +12,47 @@ const DEFAULT_ACCOUNTS = [
 
 const MAX_BULK_QUANTITY = 10;
 
-// Store rules seen in live runs (7–8 Dec 2026). Shown above the bulk form so nobody learns them the hard way.
-const STORE_BULK_NOTES = {
+// Store limits and warnings seen in live runs (7–8 Dec 2026). Shown at the top of the order window for single and bulk
+// orders, so nobody learns them the hard way. Each line is something the bot actually hit on that store.
+const STORE_NOTES = {
   amazon: [
-    "Do not repeat the same Cash on Delivery order within a few minutes: Amazon silently does not create the second one. Put all units in ONE order (Units per order = total, up to 10).",
-    "Only Amazon profile 1 is signed in. Profiles 2–5 need the client's Amazon IDs and a one-time sign-in first.",
+    "Up to 10 units of a phone in ONE order. Do not repeat the same Cash on Delivery order within minutes: Amazon silently does not create the second one; use Units per order instead.",
+    "Profiles set up: 1 (Akaash) and 2 (the client Singh).",
+    "Pay on Delivery adds a ₹20 fee; the approval step shows Amazon's final Order Total.",
+    "UPI without a UPI ID: Amazon's 'Scan and Pay with UPI' QR is shown large here after you approve 'Pay with UPI'.",
+    "Cards / Net Banking: after you approve, the bank's page (login or card OTP) opens in a window on your second screen; nothing is typed for you, and the order is confirmed here once the payment succeeds.",
   ],
-  flipkart: ["5 Flipkart profiles are signed in (1 = Akaash, 2–5 = client IDs); bulk rotates through the ticked ones."],
+  flipkart: [
+    "5 profiles set up (1 = Akaash, 2–5 = client IDs).",
+    "Flipkart switches payment methods off per order: UPI is 'Unavailable' above about ₹1 lakh and COD is off for some phones or large orders; the bot stops and says which.",
+    "Search stock is not location-aware: a colour can turn out 'Out of stock / Not deliverable' for 110058 or for one account; the bot stops before ordering.",
+    "Several units in one order go through the cart: other cart items are moved to 'Save for later' first.",
+    "UPI: approve 'Show QR code' and Flipkart's QR appears large here; the bot watches the store page and marks the order Confirmed when it is paid (in bulk the next order then starts by itself).",
+    "Cards / Net Banking: after you approve, the bank's page (login or card OTP) opens in a window on your second screen; nothing is typed for you, and the order is confirmed here once the payment succeeds.",
+  ],
   jiomart: [
-    "JioMart limits some phones per customer (iPhone 17: 1 per account). If it says 'Max limit reached', use another product or account.",
-    "UPI: the batch pauses after each order. Scan the QR in the live view, pay, then press Resume.",
+    "Per-customer limits: e.g. iPhone 17 is 1 per account ('Max limit reached'); use another product or account.",
+    "Profiles set up: 1 (Akaash) and 2 (the client Singh).",
+    "GST invoice: the bot adds the GSTIN in the cart; JioMart checks it against the GST register (business name + Active) before payment. JioMart keeps it on the cart, so an order without GST removes it.",
+    "UPI: approve the QR step and the store's QR appears large here; the bot watches the store page and marks the order Confirmed when it is paid (in bulk the next order then starts by itself).",
+    "Cards / Net Banking: after you approve, the bank's page (login or card OTP) opens in a window on your second screen; nothing is typed for you, and the order is confirmed here once the payment succeeds.",
   ],
   reliance: [
-    "Reliance allows 1 iPhone per order. Only profile 1 is set up.",
-    "UPI: the batch pauses after each order. Scan the QR in the live view, pay, then press Resume.",
+    "Only profile 1 is set up (profile 2 is blocked by Reliance's OTP limit for now).",
+    "1 iPhone per order.",
+    "GST invoice: Reliance's own GST check answered 'Something went wrong' for every GSTIN on 8 Dec, and it offers no GST invoice on iPhone 17. With a GSTIN the bot stops before payment in both cases (nothing is ordered); order without GST or on another store.",
+    "UPI: approve the QR step and the store's QR appears large here; the bot watches the store page and marks the order Confirmed when it is paid (in bulk the next order then starts by itself).",
+    "Cards and Net Banking are chosen on the payment page that opens after 'Pay Now' (which needs your approval).",
+    "Cards / Net Banking: after you approve, the bank's page (login or card OTP) opens in a window on your second screen; nothing is typed for you, and the order is confirmed here once the payment succeeds.",
   ],
   croma: [
-    "Croma allows 1 iPhone per order and has no Cash on Delivery (UPI / card only). Only profile 1 is set up.",
-    "UPI: the batch pauses after each order. Scan the QR in the live view, pay, then press Resume.",
+    "No Cash on Delivery on Croma (UPI / cards / EMI / net banking).",
+    "1 iPhone per order. Stock is checked for the delivery location (New Delhi 110058).",
+    "Profiles set up: 1 (Akaash) and 2 (the client Singh).",
+    "GST invoice: the GSTIN goes in Croma's 'GST Number' box on the shipping step. Croma does not check it, so only GSTINs that pass our format + check-digit test are accepted.",
+    "UPI: approve the QR step and the store's QR appears large here; the bot watches the store page and marks the order Confirmed when it is paid (in bulk the next order then starts by itself).",
+    "Net Banking: choosing the bank opens the bank's page at once (Croma then records the order as 'Payment Pending'), so the bot asks for approval before that click.",
+    "Cards / Net Banking: after you approve, the bank's page (login or card OTP) opens in a window on your second screen; nothing is typed for you, and the order is confirmed here once the payment succeeds.",
   ],
 };
 
@@ -63,14 +86,6 @@ const STORE_ALIASES = {
   "vivo": "vivo",
 };
 
-const PIPELINE_STEPS = [
-  { id: 1, name: "Profile Init", desc: "Launch Chrome Profile with detached mode" },
-  { id: 2, name: "SKU Select", desc: "Configure specs, color, storage & buy now" },
-  { id: 3, name: "Cart & Checkout", desc: "Continue through the store checkout flow" },
-  { id: 4, name: "Address Fill", desc: "Use the saved browser profile or local settings" },
-  { id: 5, name: "Card Injection", desc: "Auto-fill card & await OTP handoff" },
-];
-
 export default function SamsungBulkBotModal({ product, onClose }) {
   const productUrl = product?.url || product?.link || "";
   const explicitStore = [product?.channel, product?.scraper, product?.store]
@@ -97,7 +112,6 @@ export default function SamsungBulkBotModal({ product, onClose }) {
 
   const isApple = brandKey === "apple";
   const isCroma = brandKey === "croma";
-  const isAmazon = brandKey === "amazon";
 
   const [selectedAccount, setSelectedAccount] = useState(1);
   const [selectedCardIndex, setSelectedCardIndex] = useState(0);
@@ -116,6 +130,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   const [notification, setNotification] = useState(null);
   // Set while the bot is paused before Place Order / Pay (backend review_guard).
   const [finalPending, setFinalPending] = useState(null);
+  const [upi, setUpi] = useState(null); // store UPI QR + payment watch (paid / failed / expired), from /status
+  const [clock, setClock] = useState(() => Date.now());
   const [approving, setApproving] = useState(false);
 
   // Croma Payment & OTP state
@@ -150,9 +166,17 @@ export default function SamsungBulkBotModal({ product, onClose }) {
     logsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logs]);
 
+  useEffect(() => {
+    if (upi?.state !== "waiting") return undefined;
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [upi?.state]);
+
   const startPolling = () => {
     if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-    pollTimerRef.current = setInterval(async () => {
+    // eslint-disable-next-line prefer-const
+    let pollId;
+    pollId = setInterval(async () => {
       try {
         const statusRes = await fetch(`${apiBase}/status`);
         if (!statusRes.ok) return;
@@ -173,6 +197,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
           setOtpRequired(Boolean(data.otp_required));
         }
         setFinalPending(data.final_pending || null);
+        setUpi(data.upi || null);
         if (data.status) {
           setBotStatus(data.status);
           if (data.status === "awaiting_otp") {
@@ -182,12 +207,11 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             // Keep polling active to stream live UPI QR code
           } else if (data.status === "completed" || data.status === "error" || data.status === "cancelled") {
             setOtpRequired(false);
-            // Keep streaming for 20 more seconds so live mirror doesn't freeze abruptly
+            // Keep streaming for 20 more seconds so live mirror doesn't freeze abruptly. Stop only THIS poll: on
+            // 9 Dec 2026 a new run started within 25 s and this timer killed its polling (approval bar never shown).
             setTimeout(() => {
-              if (pollTimerRef.current) {
-                clearInterval(pollTimerRef.current);
-                pollTimerRef.current = null;
-              }
+              clearInterval(pollId);
+              if (pollTimerRef.current === pollId) pollTimerRef.current = null;
             }, 25000);
           }
         }
@@ -198,6 +222,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
         // ignore transient poll errors
       }
     }, 350);
+    pollTimerRef.current = pollId;
   };
 
   // Load automation cards config from backend & check initial status
@@ -248,7 +273,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
         if (status.screenshot) setLiveScreenshot(status.screenshot);
         if (status.current_url) setLiveUrl(status.current_url);
         if (status.logs?.length) setLogs(status.logs);
-        if (["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"].includes(status.status)) {
+        setUpi(status.upi || null);
+        if (["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_bank", "awaiting_confirmation"].includes(status.status)) {
           setBotStatus(status.status);
           startPolling();
         }
@@ -454,7 +480,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   // Start the selected store's checkout flow.
   const handleStartBot = async () => {
     if (!apiBase || !availablePaymentMethods.includes(paymentMethod)) return;
-    if (["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"].includes(botStatus)) return;
+    if (["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_bank", "awaiting_confirmation"].includes(botStatus)) return;
     if (quantity > 1 && !confirmAutoPlace) {
       setConfigurationError("Confirm automated final order submission before starting bulk checkout.");
       return;
@@ -512,6 +538,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   const [bulkPerOrder, setBulkPerOrder] = useState(MAX_BULK_QUANTITY);
   const [bulkAccounts, setBulkAccounts] = useState([1]);
   const [bulkConfirm, setBulkConfirm] = useState(false);
+  // Rehearsal: every order runs to its final step on its profile and is stopped there; nothing is ordered.
+  const [bulkRehearsal, setBulkRehearsal] = useState(false);
   const [bulkConfirmText, setBulkConfirmText] = useState("");
   const [bulkBatch, setBulkBatch] = useState(null);
   const [bulkError, setBulkError] = useState("");
@@ -539,6 +567,9 @@ export default function SamsungBulkBotModal({ product, onClose }) {
         const res = await fetch(`${apiBase}/bulk/status`);
         const data = await res.json();
         if (active && res.ok && data.status !== "idle") setBulkBatch(data);
+        // 9 Dec 2026: the single-run poll stops 25 s after an order finishes, so order 2's approval bar never
+        // appeared during a bulk run. While a batch is running / paused, keep the live status poll alive.
+        if (active && res.ok && ["running", "paused"].includes(data.status) && !pollTimerRef.current) startPolling();
       } catch {
         /* status is best-effort; errors show on the next action */
       }
@@ -578,8 +609,9 @@ export default function SamsungBulkBotModal({ product, onClose }) {
           total_units: bulkTotalNum,
           units_per_order: bulkPerOrderNum,
           accounts: bulkAccounts,
-          confirm_bulk: bulkConfirm,
-          confirm_total_units: bulkConfirmText.trim(),
+          confirm_bulk: bulkRehearsal || bulkConfirm,
+          confirm_total_units: bulkRehearsal ? String(bulkTotalNum) : bulkConfirmText.trim(),
+          rehearsal: bulkRehearsal,
           pause_seconds: 5,
         }),
       });
@@ -623,6 +655,11 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   };
 
   // The bot is paused at the final step; the user has checked the live view and approves this order.
+  const isQrStep = Boolean(finalPending) && paymentMethod === "upi" &&
+    /qr|pay now|place your order and pay|pay with upi/i.test(finalPending?.label || "");
+
+  const isBankStep = Boolean(finalPending) && ["netbanking", "cards", "emi"].includes(paymentMethod);
+
   const handleApproveFinal = async () => {
     setApproving(true);
     try {
@@ -658,7 +695,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   return (
     <div className="samsung-bulk-modal-overlay" onClick={onClose}>
       <div
-        className={`samsung-bulk-modal-container${["starting", "running", "awaiting_otp", "awaiting_confirmation", "awaiting_upi_qr"].includes(botStatus) || bulkRunning ? " is-running" : ""}`}
+        className={`samsung-bulk-modal-container${["starting", "running", "awaiting_otp", "awaiting_confirmation", "awaiting_upi_qr", "awaiting_bank"].includes(botStatus) || bulkRunning ? " is-running" : ""}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -700,6 +737,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               {botStatus === "running" && "Bot Running"}
               {botStatus === "awaiting_otp" && "Verification Required"}
               {botStatus === "awaiting_confirmation" && (finalPending ? "Waiting for your approval" : "Store / bank action required")}
+              {botStatus === "awaiting_upi_qr" && "Waiting for UPI payment"}
+              {botStatus === "awaiting_bank" && "Waiting for bank payment"}
               {botStatus === "completed" && "Completed"}
               {botStatus === "cancelled" && "Purchase Cancelled (Alert Sent)"}
               {botStatus === "error" && (notification?.status === "COD not available" ? "COD not available" : "Error")}
@@ -830,6 +869,14 @@ export default function SamsungBulkBotModal({ product, onClose }) {
 
           {/* Middle Column: Multi-Account & Payment Rotation */}
           <div className="bulk-col bulk-col-config">
+            {(STORE_NOTES[brandKey] || []).length > 0 && (
+              <div className="bulk-section-card store-notes-card" role="note" aria-label="Store limits and warnings">
+                <h3 className="section-title">{brandName} limits & warnings</h3>
+                <ul className="store-notes-list">
+                  {STORE_NOTES[brandKey].map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              </div>
+            )}
             {/* Account Selector */}
             <div className="bulk-section-card">
               <h3 className="section-title">
@@ -1057,11 +1104,6 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 Each order stops for your approval. Stops at the first order that is not confirmed. With UPI the
                 batch pauses after each order until you pay and press Resume.
               </p>
-              {(STORE_BULK_NOTES[brandKey] || []).length > 0 && (
-                <ul className="section-hint" style={{ margin: "6px 0", paddingLeft: "18px", color: "#fbbf24" }} aria-label="Store rules">
-                  {STORE_BULK_NOTES[brandKey].map((note) => <li key={note}>{note}</li>)}
-                </ul>
-              )}
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", fontSize: "13px" }}>
                 <label>
                   Total units{" "}
@@ -1095,6 +1137,11 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   ⚠ {w}
                 </p>
               ))}
+              <label style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginTop: "8px", color: "#93c5fd", fontSize: "12px" }}>
+                <input type="checkbox" checked={bulkRehearsal} disabled={bulkRunning}
+                  onChange={(e) => setBulkRehearsal(e.target.checked)} aria-label="Rehearsal" />
+                <span>Rehearsal: run every order to its final step on its profile, then stop it there. Nothing is ordered.</span>
+              </label>
               <label style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginTop: "8px", color: "#fbbf24", fontSize: "12px" }}>
                 <input type="checkbox" checked={bulkConfirm} disabled={bulkRunning}
                   onChange={(e) => setBulkConfirm(e.target.checked)} />
@@ -1107,8 +1154,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               </label>
               <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
                 <button type="button" className="bulk-btn" onClick={handleBulkStart}
-                  disabled={!apiBase || bulkRunning || !bulkConfirm || bulkTotalNum < 1 || bulkConfirmText.trim() !== String(bulkTotalNum)}>
-                  Start bulk purchase
+                  disabled={!apiBase || bulkRunning || bulkTotalNum < 1 || (!bulkRehearsal && (!bulkConfirm || bulkConfirmText.trim() !== String(bulkTotalNum)))}>
+                  {bulkRehearsal ? "Start rehearsal" : "Start bulk purchase"}
                 </button>
                 <button type="button" className="bulk-btn" onClick={() => bulkControl("pause")}
                   disabled={!bulkBatch || bulkBatch.status !== "running"}>
@@ -1195,7 +1242,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             </div>
 
             {/* Payment Gateway Alert / UPI QR Code / COD Confirmation Banner */}
-            {notification && (botStatus === "completed" || botStatus === "cancelled" || botStatus === "awaiting_upi_qr" || botStatus === "awaiting_confirmation") && (() => {
+            {notification && (botStatus === "completed" || botStatus === "cancelled" || botStatus === "awaiting_upi_qr" || botStatus === "awaiting_bank" || botStatus === "awaiting_confirmation") && (() => {
               const statusUpper = (notification.status || "").toUpperCase();
               const reasonUpper = (notification.reason || "").toUpperCase();
               const isCodConfirmed = Boolean(
@@ -1337,6 +1384,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 </div>
               )}
 
+              {upi && <UpiPayPanel upi={upi} clock={clock} brandName={brandName} />}
+
               {finalPending && (
                 <div className="final-approval-panel" role="alert">
                   <div>
@@ -1345,6 +1394,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                       The bot stopped before <b>“{finalPending.label}”</b>
                       {finalPending.total ? <> · page shows total <b>{finalPending.total}</b></> : null}.
                       Check the product, address, quantity and payment in the live view below.
+                      {isQrStep && " Approving opens the store's UPI QR here; the order is placed only when you pay it."}
+                      {isBankStep && " Approving opens the bank / card payment page in the window on your second screen; log in or enter the OTP there. The order is placed only when that payment succeeds."}
                     </p>
                     {finalPending.price_warning && (
                       <p className="final-price-warning">⚠ {finalPending.price_warning}</p>
@@ -1352,7 +1403,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   </div>
                   <div className="final-approval-actions">
                     <button type="button" className="final-approve-btn" onClick={handleApproveFinal} disabled={approving}>
-                      {approving ? "Approving…" : "Approve and place order"}
+                      {approving ? "Approving…" : (isQrStep ? "Approve & show UPI QR" : isBankStep ? "Approve & open the payment page" : "Approve and place order")}
                     </button>
                     <button type="button" className="final-cancel-btn" onClick={handleResetBot} disabled={approving}>
                       Stop, do not order
@@ -1418,11 +1469,11 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 type="button"
                 className="btn-launch-browser"
                 onClick={handleLaunchBrowser}
-                disabled={!apiBase || browserLaunching || ["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"].includes(botStatus)}
+                disabled={!apiBase || browserLaunching || ["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_bank", "awaiting_confirmation"].includes(botStatus)}
               >
                 {browserLaunching ? "Launching..." : "Launch Browser Profile"}
               </button>
-              {["running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"].includes(botStatus) ? (
+              {["running", "awaiting_otp", "awaiting_upi_qr", "awaiting_bank", "awaiting_confirmation"].includes(botStatus) ? (
                 <button
                   type="button"
                   className="btn-stop-bot"
@@ -1587,3 +1638,53 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   );
 }
 
+
+
+function UpiPayPanel({ upi, clock, brandName }) {
+  const left = upi.deadline ? Math.max(0, Math.round(upi.deadline - clock / 1000)) : null;
+  const mmss = left === null ? "" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  if (upi.state === "paid") {
+    return (
+      <div className="upi-pay-panel is-paid" role="status">
+        <strong>Payment received · order placed on {brandName}</strong>
+        <p>{upi.order_id ? <>Order ID <b>{upi.order_id}</b> · </> : null}Paid {upi.kind === "bank" ? "at the bank" : "by UPI"}; {brandName} confirmed the order. It is on the Orders page.</p>
+      </div>
+    );
+  }
+  if (upi.state === "failed" || upi.state === "expired") {
+    return (
+      <div className="upi-pay-panel is-failed" role="alert">
+        <strong>Payment not completed · no order was placed</strong>
+        <p>{upi.detail}</p>
+      </div>
+    );
+  }
+  if (upi.state !== "waiting") return null;
+  if (upi.kind === "bank") {
+    return (
+      <div className="upi-pay-panel is-waiting is-bank" role="status" aria-live="polite">
+        <div className="upi-pay-text">
+          <strong>Finish the payment at your bank{upi.amount ? <> · {upi.amount}</> : null}</strong>
+          <p>The bank's page is open in the {brandName} window on your second screen. Log in (net banking) or enter the
+            card OTP there; nothing is typed for you.</p>
+          <p className="upi-wait"><span className="upi-dot" /> Waiting for the payment… the order is confirmed here as soon as {brandName} shows it.</p>
+          <p className="upi-timer">{mmss ? <>Watching for {mmss} more</> : null}</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="upi-pay-panel is-waiting" role="status" aria-live="polite">
+      <div className="upi-qr-box">
+        {upi.qr ? <img src={upi.qr} alt={`${brandName} UPI QR code`} /> : <div className="upi-qr-loading">Opening the store's QR…</div>}
+      </div>
+      <div className="upi-pay-text">
+        <strong>Pay by UPI{upi.amount ? <> · {upi.amount}</> : null}</strong>
+        <p>Scan this QR with any UPI app (Google Pay, PhonePe, Paytm, BHIM) and approve the payment there.
+          It is {brandName}'s own QR, read live from the store page.</p>
+        <p className="upi-wait"><span className="upi-dot" /> Waiting for the payment… the order is confirmed here as soon as {brandName} shows it.</p>
+        <p className="upi-timer">{upi.expiry ? <>Store QR timer: {upi.expiry} · </> : null}{mmss ? <>Watching for {mmss} more</> : null}</p>
+      </div>
+    </div>
+  );
+}

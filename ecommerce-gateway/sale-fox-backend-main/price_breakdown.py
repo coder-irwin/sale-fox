@@ -532,8 +532,8 @@ def gst_status(store: str, url: str, page_text: str) -> Dict[str, Any]:
         return {"available": True, "how": "'Get GST Invoice' on Reliance Digital's order review page",
                 "verified": "seen at Reliance Digital checkout, 7 Dec 2026", "checked_at": "2026-12-07"}
     if store == "croma":
-        return {"available": None, "how": "Croma asks for GST details at checkout; not confirmed yet (Croma account needs a one-time sign-in)",
-                "verified": None, "checked_at": None}
+        return {"available": True, "how": "GST number field on Croma's checkout ('GST Information (Optional)')",
+                "verified": "seen at Croma checkout (shipping step), 7 Dec 2026", "checked_at": "2026-12-07"}
     return {"available": None, "how": "not read for this store yet", "verified": None, "checked_at": None}
 
 

@@ -41,3 +41,9 @@ tools/order_plan.json
 
 # raw checkout observations contain the real delivery address (local only)
 analysis/observe_2026-12-07/croma_payment_observe.json
+
+# --- recordings / evidence screenshots (show real phones, addresses, GSTINs) ---
+/analysis/recordings/
+/analysis/evidence/**/*.png
+/analysis/evidence/**/*.jpg
+/analysis/evidence/**/*.mp4

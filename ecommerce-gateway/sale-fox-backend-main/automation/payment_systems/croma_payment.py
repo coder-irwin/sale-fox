@@ -22,7 +22,7 @@ from typing import Dict, Any, Optional
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
 
-from .base_payment import BasePaymentSystem, get_configured_card
+from .base_payment import BasePaymentSystem, bank_names, get_configured_card, stop_if_card_check
 
 logger = logging.getLogger("CromaPaymentSystem")
 
@@ -64,7 +64,18 @@ class CromaPaymentSystem(BasePaymentSystem):
             url = (driver.current_url or "").lower()
             if "/payment" in url:
                 return
-            if "/checkout" in url and attempt in (5, 15):  # still on shipping: press "Proceed To Payment" again
+            if "/cart" in url and attempt in (6, 16):
+                # 8 Dec 2026: once, Croma sent the shipping step back to the cart. Go through Checkout again - unless a
+                # GSTIN was set on that shipping step (it would be lost silently).
+                if (getattr(engine, "run_context", None) or {}).get("gst_verified_in_cart"):
+                    raise RuntimeError("Croma went back to the cart after the shipping step, so the GST number set there "
+                                       "is gone. Nothing was ordered; start again.")
+                engine.log("Croma went back to the cart; pressing Checkout again.", "WARNING")
+                for el in driver.find_elements(By.XPATH, "//button[normalize-space(.)='Checkout']"):
+                    if el.is_displayed():
+                        self._click(driver, el)
+                        break
+            if "/checkout" in url and attempt in (5, 10, 15, 20):  # still on shipping: press "Proceed To Payment" again
                 for el in driver.find_elements(By.CSS_SELECTOR, "div.btn-payment-checkout, button"):
                     try:
                         if el.is_displayed() and re.search(r"proceed\s*to\s*payment", el.text or "", re.I):
@@ -131,6 +142,24 @@ class CromaPaymentSystem(BasePaymentSystem):
             raise RuntimeError(f"Croma's payment page has no '{label}' option. Nothing was ordered.")
         self._click(driver, tab)
         time.sleep(2)
+
+    def _bank_tile(self, driver, bank: str):
+        """Exact bank name first ('HDFC'), then a list entry starting with it ('Kotak' -> 'Kotak Bank')."""
+        names = bank_names(bank)
+        for name in names:
+            tile = self._visible_leaf(driver, name)
+            if tile is not None:
+                return tile
+        for name in names:
+            for el in driver.find_elements(By.XPATH, "//*[self::button or self::div or self::span or self::li]"):
+                try:
+                    text = (el.text or "").strip()
+                    if text.lower().startswith(name.lower()) and len(text) < 40 and el.is_displayed() \
+                            and not el.find_elements(By.XPATH, "./*[string-length(normalize-space(.)) > 0]"):
+                        return el
+                except Exception:
+                    continue
+        return None
 
     def _fill(self, driver, placeholder_re: str, value: str) -> bool:
         for el in driver.find_elements(By.TAG_NAME, "input"):
@@ -204,6 +233,7 @@ class CromaPaymentSystem(BasePaymentSystem):
                                        card_last4=last4, product_name=product_name, status="awaiting_confirmation")
                     return True
                 self._select_tab(driver, "cards")
+                stop_if_card_check(driver, engine, "Croma")  # card check mode ends here: nothing typed
                 if not self._fill(driver, r"card number", number):
                     raise RuntimeError("Croma's card number field was not found. Nothing was ordered.")
                 self._fill(driver, r"MM\s*/\s*YY", card["expiry"])
@@ -217,20 +247,45 @@ class CromaPaymentSystem(BasePaymentSystem):
                 confirmed, order_id = self.watch_order_confirmation(driver, timeout=10)
                 engine.finish_flow(
                     success=confirmed,
-                    status_title="Croma Order Confirmed" if confirmed else "Card submitted - bank verification pending",
-                    reason=f"Order placed. ID: {order_id}" if confirmed else f"Card ending in {last4} submitted; complete the bank OTP.",
+                    status_title="Croma Order Confirmed" if confirmed else "Awaiting card OTP",
+                    reason=f"Order placed. ID: {order_id}" if confirmed else (
+                        f"Card ending in {last4} submitted; enter the bank OTP in the window on your second screen. "
+                        "The order is confirmed here once the payment succeeds."),
                     card_last4=last4,
                     product_name=product_name,
-                    status=None if confirmed else "awaiting_confirmation",
+                    status=None if confirmed else "awaiting_bank",
                 )
                 return True
 
             # ---------------- Netbanking ----------------
+            # Juspay "Netbanking": Popular Banks tiles (Axis, HDFC, ICICI, SBI) + a "More Banks" list + Search.
+            # Clicking a bank IS the payment step (8 Dec 2026: the HDFC tile went straight to HDFC's login page and
+            # Croma recorded a 'Payment Pending' order), so the approval pause comes before that click.
+            bank = str((getattr(engine, "run_context", None) or {}).get("bank_name") or "").strip()
+            if not bank:
+                raise RuntimeError("Choose the bank for Net Banking. Nothing was ordered.")
             self._select_tab(driver, "netbanking")
-            engine.log("Croma Netbanking opened: choose the bank in the live view.", "HANDOFF")
-            engine.finish_flow(success=True, status_title="Choose bank",
-                               reason="Croma Netbanking is open; choose the bank and approve in the live view.",
-                               card_last4="NETB", product_name=product_name, status="awaiting_confirmation")
+            tile = self._bank_tile(driver, bank)
+            if tile is None:
+                raise RuntimeError(f"Croma's Net Banking list has no '{bank}'. Nothing was ordered.")
+            import review_guard
+            engine.log(f"Net Banking: {bank} found on Croma. Choosing it opens the bank's payment page (final step).", "ACTION")
+            driver.switch_to.default_content()
+            review_guard.confirm_final(driver, f"Pay with Net Banking · {bank}")
+            driver.switch_to.frame(self._juspay_frame(driver))
+            tile = self._bank_tile(driver, bank)
+            if tile is None:
+                raise RuntimeError(f"Croma's '{bank}' option disappeared before it could be chosen. Nothing was paid.")
+            self._click(driver, tile)
+            driver.switch_to.default_content()
+            for _ in range(25):
+                if "croma.com" not in (driver.current_url or ""):
+                    break
+                time.sleep(1)
+            engine.finish_flow(success=True, status_title="Awaiting your bank login",
+                               reason=f"Croma: Net Banking with {bank} approved; log in and confirm on the bank's page in "
+                                      "the window on your second screen. The order is confirmed here once it is paid.",
+                               card_last4="NETBANKING", product_name=product_name, status="awaiting_bank")
             return True
         finally:
             try:

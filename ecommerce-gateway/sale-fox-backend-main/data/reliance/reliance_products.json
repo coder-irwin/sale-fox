@@ -1,1 +1,41 @@
-[]
+[
+  {
+    "title": "Portronics Konnect X USB to Type C Cable, White",
+    "brand": "Portronics",
+    "model": "Portronics Konnect X USB to Type C Cable, White",
+    "slug": "portronics-konnect-x-usb-to-type-c-cable-white-mks6ml-9771487",
+    "article_id": "494742861",
+    "price": "₹899",
+    "price_num": 899.0,
+    "mrp": "₹899",
+    "mrp_num": 899.0,
+    "discount": "",
+    "in_stock": false,
+    "availability": "Out of Stock",
+    "rating": null,
+    "review_count": 0,
+    "seller": "Reliance Digital Store / Express Delivery",
+    "specs": [
+      "White"
+    ],
+    "image_url": "https://cdn.jiostore.online/v2/jmd-asp/jdprod/wrkr/products/pictures/item/free/original/portronics/494742861/0/UeePF--_w8-VcoZEGYu_-494742861-1.jpg",
+    "url": "https://www.reliancedigital.in/product/portronics-konnect-x-usb-to-type-c-cable-white-mks6ml-9771487",
+    "pincode": "110058",
+    "bank_offers": null,
+    "best_bank_offer": null,
+    "scraped_at": "2026-12-09T01:49:07.901708",
+    "_source_brand": "reliance",
+    "_source_id": "reliance-0",
+    "_match": "exact",
+    "_match_query": "portronics konnect x usb type c cable",
+    "_source_type": "live_store_search",
+    "_source_url": "https://www.reliancedigital.in/product/portronics-konnect-x-usb-to-type-c-cable-white-mks6ml-9771487",
+    "_checked_at": "2026-12-09T01:49:07.901708",
+    "_currency": "INR",
+    "_model_key": "?|portronics konnect x usb to type c cable",
+    "_model_name": "Portronics Konnect X Usb To Type C Cable",
+    "_storage_gb": null,
+    "_ram_gb": null,
+    "_colour": "White"
+  }
+]

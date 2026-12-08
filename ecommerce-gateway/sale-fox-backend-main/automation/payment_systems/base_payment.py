@@ -16,7 +16,15 @@ logger = logging.getLogger("BasePaymentSystem")
 
 DEFAULT_CARDS: List[Dict[str, Any]] = []
 
-ORDER_ID_RE = re.compile(r'\b(OD\d{16,20}|\d{3}-\d{7}-\d{7}|RD\d{8,16}|JM\d{8,16}|CR\d{8,16})\b', re.IGNORECASE)
+from order_log import ORDER_ID_RE  # noqa: E402  (one definition of the store order-ID shapes)
+
+
+_ON_TARGET_JS = """
+const e = arguments[0], at = document.elementFromPoint(arguments[1], arguments[2]);
+if (!at) return false;
+const box = n => (n.closest && n.closest('.a-button, button, a, [role=button], label')) || n;
+return at === e || e.contains(at) || box(at) === box(e) || box(at).contains(e);
+"""
 
 
 class CardFormReached(Exception):
@@ -180,34 +188,53 @@ class BasePaymentSystem:
                 raise RuntimeError(f"Could not find a visible {field_name} field.")
 
     def click_element_hard(self, driver, el) -> bool:
-        """Clicks an element using CDP hardware mouse events if possible, else JS click."""
+        """Clicks an element using CDP hardware mouse events if possible, else JS click.
+        An operator Stop raised by the approval guard is never swallowed here (8 Dec 2026: after Stop the Flipkart step
+        went on and reported 'Pay was approved and clicked')."""
+        try:
+            return self._click_element_hard(driver, el)
+        except Exception as exc:
+            if type(exc).__name__ == "AutomationCancelled":
+                raise
+            return False
+
+    def _click_element_hard(self, driver, el) -> bool:
+        def stop_wins(exc):
+            if type(exc).__name__ == "AutomationCancelled":
+                raise exc
         try:
             driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
             time.sleep(0.2)
-        except Exception:
-            pass
+        except Exception as exc:
+            stop_wins(exc)
 
         try:
             rect = driver.execute_script("return arguments[0].getBoundingClientRect();", el)
             x = int(rect.get("left", 0) + rect.get("width", 0) / 2)
             y = int(rect.get("top", 0) + rect.get("height", 0) / 2)
-            if x > 0 and y > 0:
+            # The point must really be on this element (8 Dec 2026: Amazon's sticky "Pay with Net Banking" sat
+            # outside the viewport; the coordinate click hit nothing but was reported as clicked). Otherwise fall
+            # through to an element click (review_guard inspects that one by the element's own text).
+            on_target = driver.execute_script(_ON_TARGET_JS, el, x, y)
+            if x > 0 and y > 0 and on_target:
                 driver.execute_cdp_cmd("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
                 driver.execute_cdp_cmd("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1})
                 time.sleep(0.05)
                 driver.execute_cdp_cmd("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1})
                 return True
-        except Exception:
-            pass
+        except Exception as exc:
+            stop_wins(exc)
 
         try:
             driver.execute_script("arguments[0].click();", el)
             return True
-        except Exception:
+        except Exception as exc:
+            stop_wins(exc)
             try:
                 el.click()
                 return True
-            except Exception:
+            except Exception as exc2:
+                stop_wins(exc2)
                 return False
 
     def click_final_action(self, driver, labels: List[str]) -> str:
@@ -261,7 +288,9 @@ class BasePaymentSystem:
         return None
 
     def watch_order_confirmation(self, driver, extra_keywords: Optional[List[str]] = None, timeout: int = 15) -> tuple[bool, Optional[str]]:
-        """Watches browser DOM and URL for payment success or order confirmation."""
+        """Watches the VISIBLE page text and the URL for the store's order confirmation. 9 Dec 2026: scanning the raw
+        HTML picked a random '659000396728516z' as JioMart's order number; the real one was in the URL
+        (order_id=JM6B18543401ECF970C8)."""
         default_keywords = [
             "order placed", "order confirmed", "your order has been placed",
             "order is confirmed", "thank you for your order", "placed successfully"
@@ -272,23 +301,40 @@ class BasePaymentSystem:
         while time.time() < deadline:
             time.sleep(1.0)
             try:
-                cur_body = driver.page_source.lower()
-                cur_url = driver.current_url.lower()
-
-                # Check regex order IDs
-                matches = ORDER_ID_RE.findall(driver.page_source)
-                if matches:
-                    return True, matches[0]
-
-                # Check keyword indicators
-                if any(k in cur_body for k in target_keywords):
-                    return True, None
-
-                # Check URL indicators
-                if any(u in cur_url for u in ["order-confirm", "orderconfirm", "thankyou"]):
-                    return True, None
+                text = driver.find_element(By.TAG_NAME, "body").text or ""
+                url = driver.current_url or ""
+                match = ORDER_ID_RE.search(text)
+                if match:
+                    return True, match.group(1)
+                in_url = re.search(r"[?&]order_?id=([A-Za-z0-9-]{8,30})", url, re.I)
+                if in_url and "success" in url.lower():
+                    return True, in_url.group(1)
+                if any(k in text.lower() for k in target_keywords):
+                    return True, (in_url.group(1) if in_url else None)
+                if any(u in url.lower() for u in ["order-confirm", "orderconfirm", "thankyou", "orderresponse", "success=true"]):
+                    return True, (in_url.group(1) if in_url else None)
             except Exception:
                 pass
 
         return False, None
 
+
+
+# Net banking: the bank the person chose (free text from the order form) -> the short names stores list
+# (Croma Juspay "Popular Banks": Axis / HDFC / ICICI / SBI; JioOnePay: Axis / HDFC / ICICI / SBI / Kotak / PNB).
+BANK_ALIASES = {
+    "state bank": "SBI", "sbi": "SBI", "hdfc": "HDFC", "icici": "ICICI", "axis": "Axis", "kotak": "Kotak",
+    "punjab national": "PNB", "pnb": "PNB", "yes bank": "Yes Bank", "indusind": "IndusInd Bank", "idfc": "IDFC Bank",
+    "bank of baroda": "Bank of Baroda", "canara": "Canara Bank", "union bank": "Union Bank of India",
+}
+
+
+def bank_names(bank: str) -> List[str]:
+    """Names to look for on a store's bank list, most specific first ('HDFC Bank' -> ['HDFC Bank', 'HDFC'])."""
+    bank = " ".join(str(bank or "").split())
+    low = bank.lower()
+    names = [bank] if bank else []
+    for key, short in BANK_ALIASES.items():
+        if key in low and short not in names:
+            names.append(short)
+    return names

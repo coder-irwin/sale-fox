@@ -32,6 +32,7 @@ import threading
 import time
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 MAX_TOTAL_UNITS = 500
@@ -39,7 +40,7 @@ MAX_PAUSE_SECONDS = 120
 MAX_RETRIES = 2
 RETRY_BACKOFF = (10.0, 30.0)
 RECOVERABLE = re.compile(r"window was closed|lost|timed? ?out|not reachable|temporar|connection|chrome not reachable", re.I)
-FINAL_STATES = {"CONFIRMED", "CANCELLED", "REQUIRES_REVIEW"}
+FINAL_STATES = {"CONFIRMED", "CANCELLED", "REQUIRES_REVIEW", "REHEARSED"}
 _Thread = threading.Thread  # captured at import: the approval watcher must stay a real thread
 
 
@@ -147,8 +148,9 @@ def run_one_order(engine, brand_key: str, req: Dict[str, Any], batch_tag: str) -
         return engine.state.get("status", "error")
 
 
-def _watch_approval(engine, job_id: str, idx: int, done: threading.Event) -> None:
-    """While one order runs: mirror its approval stages into the unit's state."""
+def _watch_approval(engine, job_id: str, idx: int, done: threading.Event, rehearse: Optional[Dict[str, Any]] = None) -> None:
+    """While one order runs: mirror its approval stages into the unit's state. In a rehearsal the order is stopped at
+    its final step (never approved), so the batch can go on to the next order / account without placing anything."""
     seen_pending = False
     while not done.wait(0.5):
         with engine.lock:
@@ -156,9 +158,35 @@ def _watch_approval(engine, job_id: str, idx: int, done: threading.Event) -> Non
         if pending and not seen_pending:
             seen_pending = True
             _set_item(job_id, idx, status="AWAITING_APPROVAL", detail=f"{pending.get('label', '')} · {pending.get('total', '')}")
+            if rehearse is not None and not getattr(engine, "final_approved", False):
+                rehearse["seen"] = {"label": pending.get("label", ""), "total": pending.get("total", "")}
+                rehearse["evidence"] = _save_evidence(engine, job_id, idx)
+                engine.log(f"Rehearsal: order reached '{pending.get('label', '')[:40]}' ({pending.get('total', '')}); "
+                           "stopping it here, nothing is submitted.", "ACTION")
+                engine.cancel_event.set()  # the approval guard raises: the final click never happens
+                return
         if seen_pending and not pending and getattr(engine, "final_approved", False):
             _set_item(job_id, idx, status="APPROVED")
             return
+
+
+EVIDENCE_ROOT = Path(__file__).resolve().parents[3] / "analysis" / "evidence"
+
+
+def _save_evidence(engine, job_id: str, idx: int) -> str:
+    """Screenshot of the store's own final-step page (what a person would approve), kept locally as proof."""
+    try:
+        driver = getattr(engine, "driver", None)
+        if driver is None:
+            return ""
+        folder = EVIDENCE_ROOT / time.strftime("%Y-%m-%d")
+        folder.mkdir(parents=True, exist_ok=True)
+        account = engine.state.get("account")
+        name = f"{time.strftime('%H%M%S')}_{engine.brand.lower().replace(' ', '-')}_{job_id}_order{idx}_profile{account}.png"
+        driver.save_screenshot(str(folder / name))
+        return str(folder / name)
+    except Exception:
+        return ""
 
 
 def _classify(engine, status: str, stop_requested: bool, paused: bool) -> str:
@@ -222,15 +250,23 @@ def run_batch(
                 _set_item(batch["id"], idx, status="PREPARING", attempts=attempts)
                 engine.final_approved = False
                 done = threading.Event()
-                watcher = _Thread(target=_watch_approval, args=(engine, batch["id"], idx, done), daemon=True)
+                rehearse = {} if batch.get("rehearsal") else None
+                watcher = _Thread(target=_watch_approval, args=(engine, batch["id"], idx, done, rehearse), daemon=True)
                 watcher.start()
                 try:
-                    status = run_order(engine, brand_key, {k: v for k, v in req.items() if not k.startswith("_")}, tag)
+                    status = run_order(engine, brand_key, {**{k: v for k, v in req.items() if not k.startswith("_")},
+                                                           "rehearsal": bool(batch.get("rehearsal"))}, tag)
                 finally:
                     done.set()
                 notification = engine.state.get("notification") or {}
                 detail = notification.get("reason") or engine.state.get("error") or ""
                 state = _classify(engine, status, stop_event.is_set(), pause_event.is_set())
+                if rehearse is not None and rehearse.get("seen") and not getattr(engine, "final_approved", False):
+                    seen = rehearse["seen"]
+                    state = "REHEARSED"
+                    detail = (f"Rehearsal: profile {req['account']} reached '{seen['label']}' ({seen['total']}); "
+                              "stopped there, nothing was ordered."
+                              + (f" Evidence: {Path(rehearse['evidence']).name}" if rehearse.get("evidence") else ""))
                 if state == "FAILED" and attempts <= MAX_RETRIES and RECOVERABLE.search(detail or "") and not stop_event.is_set():
                     wait = RETRY_BACKOFF[min(attempts - 1, len(RETRY_BACKOFF) - 1)]
                     _set_item(batch["id"], idx, status="PENDING", detail=f"retry in {wait:.0f}s after: {detail[:200]}")
@@ -257,6 +293,38 @@ def run_batch(
                     _cancel_rest(batch, order_reqs[position:])
                     return batch
                 return run_batch(engine, brand_key, batch, order_reqs[position:], run_order, sleep)
+            if state == "SUBMITTED" and not stop_event.is_set() and (engine.state.get("upi") or {}).get("state") == "waiting":
+                # UPI QR: the QR is shown in our window and the store page is watched (upi_watch). Paid -> CONFIRMED and
+                # the batch goes on by itself; not paid -> the unit is FAILED (nothing ordered) and the batch pauses.
+                _set_item(batch["id"], idx, status="SUBMITTED", detail="UPI QR on screen: waiting for the payment.")
+                batch["message"] = f"Order {idx}: scan the UPI QR in this window and pay ({req['quantity']} unit(s))."
+                _save_job(batch)
+                while not stop_event.is_set() and (engine.state.get("upi") or {}).get("state") == "waiting":
+                    sleep(0.5)
+                upi = engine.state.get("upi") or {}
+                if upi.get("state") == "paid":
+                    _set_item(batch["id"], idx, status="CONFIRMED", detail=upi.get("detail", "UPI paid.")[:500],
+                              order_id=upi.get("order_id") or None)
+                    batch["orders_done"] += 1
+                    batch["units_done"] += req["quantity"]
+                    batch["message"] = f"Order {idx} paid{' · ' + upi['order_id'] if upi.get('order_id') else ''}; next order."
+                    _save_job(batch)
+                    continue
+                if not stop_event.is_set():
+                    _set_item(batch["id"], idx, status="FAILED", detail=upi.get("detail", "UPI payment not completed.")[:500])
+                    pause_event.set()
+                    batch.update(status="paused", message=(f"Order {idx} was not paid ({upi.get('detail', '')[:140]}). "
+                                                           "Resume to go on with the next order, or Cancel bulk."))
+                    _save_job(batch)
+                    while pause_event.is_set() and not stop_event.is_set():
+                        sleep(0.5)
+                if stop_event.is_set():
+                    batch.update(status="stopped", message=f"Stopped by user at order {idx} (UPI payment step).")
+                    _cancel_rest(batch, order_reqs[position + 1:])
+                    return batch
+                batch.update(status="running", message=f"Resumed after order {idx}.")
+                _save_job(batch)
+                continue
             if state == "SUBMITTED" and not stop_event.is_set():
                 # UPI / bank: the store's QR or bank page is on screen; a person pays it. Bulk waits here instead of
                 # ending as "failed" (it did on 8 Dec 2026), and goes on with the next order when the person resumes.
@@ -276,6 +344,15 @@ def run_batch(
                     return batch
                 batch.update(status="running", message=f"Resumed after order {idx}.")
                 _save_job(batch)
+                continue
+            if state == "REHEARSED":
+                batch["rehearsed"] = batch.get("rehearsed", 0) + 1
+                batch["message"] = f"Rehearsal: {batch['rehearsed']} of {batch['orders_planned']} orders reached their final step."
+                _save_job(batch)
+                if stop_event.is_set():
+                    batch.update(status="stopped", message=f"Stopped by user after rehearsing order {idx}.")
+                    _cancel_rest(batch, order_reqs[position + 1:])
+                    return batch
                 continue
             if state != "CONFIRMED":
                 if stop_event.is_set():
@@ -297,6 +374,10 @@ def run_batch(
                 while waited < batch["pause_seconds"] and not stop_event.is_set():
                     sleep(0.5)
                     waited += 0.5
+        if batch.get("rehearsal"):
+            batch.update(status="rehearsed", message=(f"Rehearsal done: {batch.get('rehearsed', 0)} of {batch['orders_planned']} "
+                                                      "orders reached their final step on their profiles; nothing was ordered."))
+            return batch
         batch.update(status="completed", message=f"All {batch['orders_done']} orders confirmed ({batch['units_done']} units).")
         return batch
     except Exception as exc:  # never leave a batch "running" forever

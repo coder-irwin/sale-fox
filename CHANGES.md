@@ -521,7 +521,7 @@ Address → payment → final approval could not be reached without a logged-in 
 
 ## Step 24: First real end-to-end Flipkart order (COD), then cancelled; fixes from it
 
-**Run (user-approved at the final step, 6 Dec 16:54):** your account (profile 1, 80******45) · boAt Airdopes 141 Elite ANC · COD · ₹1,653 · Greater Noida 201306 → **OD100000000000000005**, Order Confirmed → **cancelled on Flipkart** (reason "test order"; COD, nothing paid). Dashboard row: Confirmed → Cancelled. Only one order was created (checked on My Orders).
+**Run (user-approved at the final step, 6 Dec 16:54):** your account (profile 1, 80******45) · boAt Airdopes 141 Elite ANC · COD · ₹1,653 · Greater Noida 201306 → **OD100000000000000006**, Order Confirmed → **cancelled on Flipkart** (reason "test order"; COD, nothing paid). Dashboard row: Confirmed → Cancelled. Only one order was created (checked on My Orders).
 
 | Found in the real run | Fix |
 |---|---|
@@ -546,7 +546,7 @@ Tests: 119 backend (118 pass; Xiaomi data test as before), lint 9, build OK.
 | Croma OTP: no more "OTP screen active" when it is not; **no more "continuing checkout" after an OTP timeout** (stops) | code |
 | **Reliance Digital**: site loads in the checkout Chrome (only the search requests are 403) | live: Buy Now → login |
 | Croma / JioMart / Reliance profile 1 = **80******45**; shared pipeline types the number and requests the OTP; OTP typed in the app is entered on the store | code (needs your phone) |
-| **Order tracking** (`order_tracking.py`): status from the store's My Orders card ("Delivery expected …", "Shipped", "Delivered on …", "Cancelled …", "Refund completed"); every 3 h + "Refresh tracking"; Orders page "Tracking (live)" column | live: OD100000000000000005 → Cancelled · "Cancelled Today, Dec 06"; 3 tests |
+| **Order tracking** (`order_tracking.py`): status from the store's My Orders card ("Delivery expected …", "Shipped", "Delivered on …", "Cancelled …", "Refund completed"); every 3 h + "Refresh tracking"; Orders page "Tracking (live)" column | live: OD100000000000000006 → Cancelled · "Cancelled Today, Dec 06"; 3 tests |
 | **Dashboard approval panel verified in a real run**: search → card → Start store checkout → Start Checkout Flow → panel "Final step reached… ₹1,653" with ✅ Approve / ✖ Stop → Stop pressed in the UI → cancelled (no order) | headless UI + live Flipkart |
 | Panel/ GST picker layout (buttons were clipped) | screenshot 29 |
 | Optional **per-order price cap** `auto_approve_max_total` (needs `confirm_auto_place`): final click goes ahead only if the page total ≤ cap; otherwise pauses | real-Chrome test |
@@ -565,7 +565,7 @@ Tests: 123 backend (122 pass; Xiaomi data test as before), lint 9, build OK. No 
 - **Amazon ✅** logged in via **"Sign in with an OTP"** (no password typed; OTP came by WhatsApp).
 - **Croma ❌** number entered; Croma replied "Something went wrong please try again after sometime" (store-side). Croma guest cart has 5 test items → must be cleared before any Croma order.
 
-**Real order (user said yes at the final step):** Amazon · boAt 2026 Airdopes 141 · Pay on Delivery · **₹913** (₹899 + ₹14 COD fee) · to Akaash Tripathi, 201318 · **ORDER # 404-0000000-0000003** (verified on Your Orders) · arriving 7 Dec · not cancelled. Dashboard row Confirmed; tracking "Placed – Arriving tomorrow".
+**Real order (user said yes at the final step):** Amazon · boAt 2026 Airdopes 141 · Pay on Delivery · **₹913** (₹899 + ₹14 COD fee) · to Akaash Tripathi, 201318 · **ORDER # 404-0000000-0000004** (verified on Your Orders) · arriving 7 Dec · not cancelled. Dashboard row Confirmed; tracking "Placed – Arriving tomorrow".
 
 **Bugs found in these live runs and fixed:**
 | Bug | Fix |
@@ -577,7 +577,7 @@ Tests: 123 backend (122 pass; Xiaomi data test as before), lint 9, build OK. No 
 | Reliance "Enter full name" prompt after first login | Skip (no personal data typed) |
 | "No COD option" shown instead of the real reason (no saved address) | clear "account has no saved delivery address" message |
 | Amazon: Continue control, password page (now "Sign in with an OTP"), WhatsApp OTP box | handled |
-| **Amazon Order ID** taken from an unrelated number on the thank-you page (522-…) | read from **Your Orders** (newest matching order); dashboard corrected to 404-0000000-0000003 |
+| **Amazon Order ID** taken from an unrelated number on the thank-you page (522-…) | read from **Your Orders** (newest matching order); dashboard corrected to 404-0000000-0000004 |
 | Order tracking only for Flipkart | **Amazon** tracking (Your Orders: Arriving / Delivered / Cancelled) |
 
 Tests: 124 backend (123 pass; Xiaomi data test as before).
@@ -586,14 +586,14 @@ Tests: 124 backend (123 pass; Xiaomi data test as before).
 
 ## Step 27: Dashboard cancel; second real Flipkart order; addresses
 
-- **Real order (user said "place orders"):** Flipkart · boAt Airdopes 141 Elite ANC · COD · **₹1,653** · **OD100000000000000007** (ID read from My Orders automatically; one order only) · tracking "Placed – Delivery expected by Thu Dec 10". Not cancelled.
+- **Real order (user said "place orders"):** Flipkart · boAt Airdopes 141 Elite ANC · COD · **₹1,653** · **OD100000000000000011** (ID read from My Orders automatically; one order only) · tracking "Placed – Delivery expected by Thu Dec 10". Not cancelled.
 - **Cancel from the dashboard** (`order_cancel.py`, `POST /api/orders/cancel` with `confirm: true`, Orders page "Cancel order → Confirm cancel"): Flipkart (flow run end to end on 6 Dec) and Amazon (cancel page inspected; submit not run). Row becomes "Cancelled" only when the store shows it. 1 API test.
 - **JioMart address saved** (Home: 118 B, Siddh Baba Temple Road, Khairpur Gurjar, Knowledge Park V, Greater Noida 201306). JioMart checkout then shows **no Cash on Delivery** for this item (UPI/Cards/Netbanking/Wallets only) → run stops with that reason.
 - **Reliance**: address form filled except the required **Email** (not saved; waiting for the email to use).
 - **Croma**: login refused by Croma ("Something went wrong…") from the background browser, twice.
 - Croma no longer adds the same item on every run; generic pipeline treats "Go to Cart" as already-in-cart.
 
-Orders now on the dashboard: Amazon 404-0000000-0000003 (₹913, arriving 7 Dec) · Flipkart OD100000000000000007 (₹1,653, 10 Dec) · Flipkart OD100000000000000005 (cancelled test).
+Orders now on the dashboard: Amazon 404-0000000-0000004 (₹913, arriving 7 Dec) · Flipkart OD100000000000000011 (₹1,653, 10 Dec) · Flipkart OD100000000000000006 (cancelled test).
 Tests: 125 backend (124 pass; Xiaomi data test as before).
 
 ---
@@ -636,8 +636,8 @@ Tests: 126 backend (125 pass; Xiaomi data test as before).
 - First in-app attempt missed the code (inbox still showing loading placeholders); fixed by waiting for rows. Test: `test_otp_mailbox.py`.
 
 ## Step 31: Cancellations from the dashboard (Flipkart + Amazon live)
-- Flipkart OD100000000000000007 cancelled from the dashboard; Flipkart shows "Cancelled Today, Dec 06".
-- Amazon 404-0000000-0000003: first live run of the Amazon cancel flow. Fixed: it picked the header's search-category <select> instead of the reason list, and the item tick box was hidden (JS click + verified). Amazon then answered "Attempting to cancel requested items. We'll email you when there's an update." (order being prepared for shipment).
+- Flipkart OD100000000000000011 cancelled from the dashboard; Flipkart shows "Cancelled Today, Dec 06".
+- Amazon 404-0000000-0000004: first live run of the Amazon cancel flow. Fixed: it picked the header's search-category <select> instead of the reason list, and the item tick box was hidden (JS click + verified). Amazon then answered "Attempting to cancel requested items. We'll email you when there's an update." (order being prepared for shipment).
 - New honest status **"Cancellation requested"**: a request is never shown as "Cancelled". Tracking promotes it to "Cancelled" once Amazon's My Orders says so.
 
 ## Step 32: GST account found, Reliance search unblocked, demo prep
@@ -682,9 +682,9 @@ Tests: 126 backend (125 pass; Xiaomi data test as before).
 **Orders (user approved item + total; COD; kept):**
 | # | Store / account | Item | Total | Result (verified on the store) |
 |---|---|---|---|---|
-| 1 | Flipkart ID 2 (Client Co, GST) | Samsung Galaxy F07 | ₹12,197 (GST 07QQQQQ0002Q1ZZ) | placed OD100000000000000008, then **cancelled by the seller**: "cancelled as per seller policy restrictions applicable to this brand" |
-| 2 | Flipkart ID 3 (Client Co) | boAt Airdopes 219 | ₹931 | ✅ OD100000000000000009, "Order Confirmed", delivery by Thu 10 Dec |
-| 3 | Amazon (80******45) | SanDisk Cruzer Blade 64 GB | ₹863 | ✅ 404-0000000-0000001, arriving Tuesday |
+| 1 | Flipkart ID 2 (Client Co, GST) | Samsung Galaxy F07 | ₹12,197 (GST 07QQQQQ0002Q1ZZ) | placed OD100000000000000012, then **cancelled by the seller**: "cancelled as per seller policy restrictions applicable to this brand" |
+| 2 | Flipkart ID 3 (Client Co) | boAt Airdopes 219 | ₹931 | ✅ OD100000000000000013, "Order Confirmed", delivery by Thu 10 Dec |
+| 3 | Amazon (80******45) | SanDisk Cruzer Blade 64 GB | ₹863 | ✅ 404-0000000-0000002, arriving Tuesday |
 - Exactly one order per item on each store (checked My Orders / Your Orders).
 - Tracking verified live for all three. A store/seller cancellation now turns the row "Cancelled by Flipkart / seller" automatically (it previously stayed "Confirmed").
 
@@ -704,8 +704,8 @@ Tests: 126 backend (125 pass; Xiaomi data test as before).
 
 ## Step 36: All orders cancelled; offers on all 5 stores; auto GST account; tracking emails; dry run
 - **All 6 orders cancelled**, each verified on the store's own order page:
-  - Amazon pendrive 404-0000000-0000001: cancelled from the dashboard.
-  - Flipkart boAt 219 OD100000000000000009: cancelled after a fix. The order page renders "Cancel" late, so the bot now waits up to 20 s instead of a fixed 5 s.
+  - Amazon pendrive 404-0000000-0000002: cancelled from the dashboard.
+  - Flipkart boAt 219 OD100000000000000013: cancelled after a fix. The order page renders "Cancel" late, so the bot now waits up to 20 s instead of a fixed 5 s.
 - **Phone replacement (Amazon F07):** stopped at the final step. Amazon's total was ₹12,339 (item ₹12,319 + ₹20 Pay-on-Delivery fee) vs ₹11,995 searched, above the approved ₹12,100. Nothing ordered; waiting for the user's yes.
 - **Offers on all 5 stores** (`price_breakdown.py`):
   - Reliance: "View All" bank offers in its browser profile; price from page data;

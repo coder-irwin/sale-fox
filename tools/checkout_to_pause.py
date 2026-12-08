@@ -4,6 +4,7 @@ Usage: python3 tools/checkout_to_pause.py <store> <account> <product_url> [payme
 Writes logs/checkout_to_pause_<store>.json with every status change, the final total and the stop result.
 """
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -31,7 +32,8 @@ def main():
     api = f"/api/automation/{store}"
     report = {"store": store, "account": account, "url": url, "payment": method, "events": []}
     code, body = call("POST", f"{api}/start", {"product_url": url, "product_name": (sys.argv[5] if len(sys.argv) > 5 else "stress test"), "quantity": 1,
-                                               "account": account, "payment_method": method})
+                                               "account": account, "payment_method": method,
+                                               **json.loads(os.environ.get("EXTRA", "{}"))})  # e.g. bank_name, card_form_check
     report["start"] = [code, body]
     print("start:", code, body.get("message") or body.get("error"))
     if code not in (200, 202):

@@ -159,3 +159,77 @@ Size: about 34k lines of Python (about 9k of it in `legacy/`), plus the React ap
 6. **Payment methods:** run UPI live; Net Banking where the store offers it; cards via the store's saved cards (no raw entry).
 7. **Deployment:** Dockerfile, gunicorn, `.env.example`, DEPLOYMENT_GUIDE.
 8. **Tests and evidence:** automated frontend tests (Playwright or Selenium), the evidence folder with screenshots, and recordings.
+
+---
+
+## Walkthrough readiness audit (8 Dec 2026, 11:00–11:45 IST)
+
+Method: static frontend↔backend route map, lint with `no-undef`, dependency checks, every sidebar page opened in a real
+browser (console errors recorded), APIs compared with the SQLite rows, live store-health run, and a full walkthrough
+driven through the dashboard UI (search → compare → offers & GST → order → approval step → stop → Orders page).
+Nothing was ordered.
+
+### 1. Frontend ↔ backend connectivity — VERIFIED
+- 31 distinct API calls in the dashboard; all map to one of 58 backend routes (0 missing).
+- 15 sidebar pages + header: all render, **0 browser console errors**.
+- Fixed: **"Dashboard" page crashed the app to a blank screen** (`isBackendOnline` undefined); **store-page search
+  banner would crash the same way** (`scraperProgress` undefined). `no-undef` is now on in `.oxlintrc.json` so CI catches it.
+- Fixed: dead header "Login" / "Cart" buttons (no handler) → one "Orders" button that opens the order tracker.
+
+### 2. API and database integration — VERIFIED
+- `/api/orders` 157 rows = `orders` table 157 rows; order events recorded; CSV export 157 rows + header.
+- Price watches / alerts read from `price_watches`; store health stored and served; tracking refresh runs (0 active
+  orders to track: every real order is cancelled).
+
+### 3. End-to-end workflow (live, 8 Dec 11:31–11:33)
+| Step | Result |
+|---|---|
+| Search "samsung galaxy s25" | 10/10 stores answered (37 s); exact model first, FE / Edge / Ultra / refurbished separate |
+| Compare on all stores | 6 stores sell it; lowest Amazon ₹55,999; every colour / storage priced |
+| Bank offers & GST | ready 11 s after opening (Amazon 10, Flipkart 32, Croma 5, JioMart 14, Reliance 5 offers) |
+| Order (Flipkart, account 2, COD) | approval step "Place Order" ₹59,967 in 20 s; Stop → cancelled |
+| Order log / Orders page | run recorded (row 158, status Stopped) and shown at the top |
+| Bulk (all 5 stores, earlier today) | each reaches its approval step (see E2E_VERIFICATION_REPORT.md, 8 Dec) |
+
+### 4. Data authenticity — VERIFIED
+- No random / dummy / hard-coded product data in the dashboard or scrapers (scrapers' typed-in bank offers and random
+  ratings / review counts were removed 7 Dec; a test now guards it).
+- Fixed: Settings claimed "Flipkart Catalog API / Amazon MWS: Connected" (never used) → real description + Store
+  Health link. Price Comparison page described a "Flipkart vs Amazon" tool → describes the real 10-store comparison.
+- Fixed: Dashboard "Connected Marketplaces: 2 (Flipkart & Amazon)" → real count (10 searched, 5 ordering).
+- Fixed: Croma GST shown as "not confirmed (needs sign-in)" → GST number field seen at Croma checkout (7 Dec).
+- Fixed: "Order with bot (COD)" on every card (Croma has no COD) → "Order with bot"; comparison offers ordering on all 5.
+
+### 5. Ten retailers — actual status
+| Store | Search & compare | Offers & GST | Ordering | Bulk |
+|---|---|---|---|---|
+| Amazon | ✅ | ✅ | ✅ COD / UPI / cards / netbanking | ✅ 1 account (up to 10 units per order) |
+| Flipkart | ✅ | ✅ | ✅ | ✅ 5 accounts |
+| Reliance Digital | ✅ (browser profile) | ✅ | ✅ UPI QR / cards (address auto-switched to [client locality]) | ✅ 1 account |
+| JioMart | ✅ | ✅ | ✅ UPI QR / cards | ✅ 1 account |
+| Croma | ✅ | ✅ | ✅ UPI QR / cards / EMI / netbanking (no COD) | ✅ 1 account |
+| Samsung | ✅ | listed price only | code exists, no signed-in account | ⛔ needs account |
+| Apple | ✅ | listed price only | code exists (cards), no signed-in account | ⛔ needs account |
+| vivo | ✅ | listed price only | code exists, no signed-in account | ⛔ needs account |
+| OPPO | ✅ | listed price only | not built | ⛔ |
+| Mi | ✅ | listed price only | not built | ⛔ |
+
+Store Health (live, 11:30): Amazon, Flipkart, Croma, JioMart, Reliance all **ok**. Fixed false alarms: Reliance was
+"failing" only because it does not sell the test phone (now a second phone decides); Flipkart "degraded" because its
+page shows a delivery date only after a location is chosen (now reported as such, not as a failure).
+
+### 6. Dependencies & configuration — VERIFIED
+`pip check` clean; every imported package is in `requirements.txt` (fastapi / purchase_bot imports are optional);
+`npm audit` 0 vulnerabilities; Croma checkout on by default in `tools/run_app.sh`.
+
+### 7. Tests
+Backend 224 tests OK (11 skipped by design); dashboard E2E 10/10; frontend lint 0 errors.
+
+### 8. Remaining external dependencies / blocked
+Amazon accounts 2–5 (mobile numbers + SMS OTP), brand-store accounts (Samsung / Apple / vivo), GSTINs, Amazon
+Business, SMTP, hosting — see EXTERNAL_REQUIREMENTS.md. OPPO / Mi ordering not built.
+
+### 9. Walkthrough readiness
+**Ready for the walkthrough on the 5 P0 stores** (search, comparison, offers & GST, single and bulk ordering to the
+approval step, order tracking). **Not 100% of the PRD:** multi-account bulk beyond Flipkart, brand-store ordering and
+GST invoices with client GSTINs wait on the external items above.

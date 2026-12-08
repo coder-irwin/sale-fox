@@ -102,14 +102,14 @@ class AccountsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 202)
         self.assertEqual(ENGINES["flipkart"].run_context["gst_number"], typed)
 
-    def test_flipkart_gst_needs_business_name_and_jiomart_gst_is_refused(self):
+    def test_flipkart_gst_needs_business_name_and_jiomart_gst_is_accepted(self):
         response, thread = self.start("flipkart", account=1, gst_number="27AAPFU0939F1ZV")
         self.assertEqual(response.status_code, 400)
         self.assertIn("business name", response.get_json()["error"])
+        # JioMart GST invoice is automated since 8 Dec 2026 (cart 'Add GSTIN', checked against the GST register)
         response, thread = self.start("jiomart", account=1, gst_number="27AAPFU0939F1ZV")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("not automated", response.get_json()["error"])
-        thread.return_value.start.assert_not_called()
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(ENGINES["jiomart"].run_context["gst_number"], "27AAPFU0939F1ZV")
 
     def test_phone_number_login_id_is_accepted(self):
         write_accounts({"flipkart": [{"account": 1, "email": "9000000045"}]})

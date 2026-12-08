@@ -187,7 +187,7 @@ class FlipkartPaymentSystem(BasePaymentSystem):
                 engine.finish_flow(
                     success=True,
                     status_title="Order Pending Final Confirmation",
-                    reason=f"Checkout reached payment step. Please verify and confirm directly in the visible Chrome window on your desktop.",
+                    reason=f"Checkout reached payment step. Please verify and confirm it in the live view.",
                     card_last4="COD",
                     product_name=product_name,
                     status="awaiting_confirmation",
@@ -202,10 +202,34 @@ class FlipkartPaymentSystem(BasePaymentSystem):
             is_upi = "upi" in p_meth
             label = "UPI" if is_upi else "Net Banking"
             engine.log(f"Selecting {label} on Flipkart...", "ACTION")
+            # Flipkart greys out methods it does not allow for an order ("UPI  Unavailable" on a ₹5.98 lakh order,
+            # 8 Dec 2026). Clicking it changed nothing and the card form's Pay button was taken instead: stop here.
+            unavailable = driver.execute_script("""const want = arguments[0];
+              return [...document.querySelectorAll('div,label,li')].some(e => e.offsetParent && (e.innerText || '').length < 80 &&
+                new RegExp('^' + want, 'i').test((e.innerText || '').trim()) && /unavailable/i.test(e.innerText || ''));""",
+                "UPI" if is_upi else "Net ?Banking")
+            if unavailable:
+                raise RuntimeError(f"Flipkart shows {label} as 'Unavailable' for this order (it allows other payment methods "
+                                   "only, e.g. cards for large amounts). Nothing was paid.")
             option = self._click_contains(driver, ["upi"] if is_upi else ["net banking", "netbanking"])
             if not option:
-                raise RuntimeError(f"Flipkart did not show a {label} option. Nothing was paid.")
+                raise RuntimeError(f"Flipkart offers no {label} for this order (it lists payment methods per order; "
+                                   f"9 Dec 2026 a ₹159 cable had none). Nothing was paid; choose another method.")
             time.sleep(1.5)
+            opened = lambda: bool(driver.execute_script("""return [...document.querySelectorAll('button,[role=button],input')]
+                .some(e => e.offsetParent && (/^(show qr code|pay\\b)/i.test((e.innerText || '').trim()) || /upi id|vpa/i.test(e.placeholder || '')));"""))
+            if not opened():
+                # 8 Dec 2026: the click hit the label, which does not react; the whole tile opens the panel ("Show QR code")
+                tile = driver.execute_script("""const want = arguments[0];
+                  const leaf = [...document.querySelectorAll('*')].find(e => e.offsetParent && e.childElementCount === 0 &&
+                    new RegExp('^' + want + '$', 'i').test((e.innerText || '').trim()));
+                  let n = leaf; for (let i = 0; i < 6 && n; i++) { const r = n.getBoundingClientRect();
+                    if (r.width > 400 && r.height > 40) return n; n = n.parentElement; }
+                  return leaf || null;""", "UPI" if is_upi else "Net Banking")
+                if tile is not None:
+                    from selenium.webdriver.common.action_chains import ActionChains
+                    ActionChains(driver).move_to_element(tile).click().perform()
+                    time.sleep(2)
             if is_upi and upi_id:
                 for u_inp in driver.find_elements(By.XPATH, "//input[contains(@placeholder, 'UPI ID') or contains(@placeholder, 'VPA') or contains(@name, 'upi')]"):
                     if u_inp.is_displayed():
@@ -227,6 +251,8 @@ class FlipkartPaymentSystem(BasePaymentSystem):
                     raise RuntimeError(f"Flipkart's Net Banking list has no '{bank}'. Nothing was paid.")
                 engine.log(f"Selected {bank} for Net Banking.", "SUCCESS")
                 time.sleep(1)
+            if is_upi and [f for f in driver.find_elements(By.XPATH, "//input[contains(@placeholder, 'XXXX XXXX')]") if f.is_displayed()]:
+                raise RuntimeError("Flipkart is still showing the card form, not UPI. Nothing was paid.")
             pay = [b for b in driver.find_elements(By.XPATH, "//button[starts-with(normalize-space(.), 'Pay') or starts-with(normalize-space(.), 'PAY')]") if b.is_displayed()]
             if not pay and is_upi:  # desktop UPI = "Scan QR and Pay": the QR is revealed only after approval
                 pay = [b for b in driver.find_elements(By.XPATH, "//*[normalize-space()='Show QR code']") if b.is_displayed()]
@@ -361,11 +387,12 @@ class FlipkartPaymentSystem(BasePaymentSystem):
             reason=(
                 f"Order confirmation detected{f' ({order_id})' if order_id else ''}."
                 if confirmed
-                else f"Card ending in {last4} submitted. Authorize the payment in the open Chrome window."
+                else f"Card ending in {last4} submitted. Enter the bank OTP in the window on your second screen; the "
+                     "order is confirmed here once the payment succeeds."
             ),
             card_last4=last4,
             product_name=product_name,
-            status=None if confirmed else "awaiting_confirmation",
+            status=None if confirmed else "awaiting_bank",
         )
         return True
 
@@ -452,26 +479,46 @@ class FlipkartPaymentSystem(BasePaymentSystem):
                 return True
         return False
 
-    def _latest_order_id(self, driver, product_name: str) -> Optional[str]:
-        """Flipkart's 'Thanks for shopping with us' page has no Order ID: read it from My Orders (newest card
-        whose text matches the product)."""
-        words = [w for w in re.findall(r"[a-z0-9]+", (product_name or "").lower()) if len(w) > 2][:3]
-        try:
-            driver.get("https://www.flipkart.com/account/orders")
-            for _ in range(10):
-                time.sleep(1)
-                cards = driver.execute_script(
-                    "return [...document.querySelectorAll(\"a[href*='order_details']\")].map(a => [a.href, a.innerText.toLowerCase()])"
-                ) or []
-                for href, text in cards:
-                    if all(w in text for w in words):
-                        match = re.search(r"order_id=(OD\d+)", href)
-                        if match:
-                            return match.group(1)
-        except Exception:
-            return None
-        return None
-
+    def _latest_order_id(self, driver, product_name: str) -> Optional[str]:
+
+        """Flipkart's 'Thanks for shopping with us' page has no Order ID: read it from My Orders (newest card
+
+        whose text matches the product)."""
+
+        words = [w for w in re.findall(r"[a-z0-9]+", (product_name or "").lower()) if len(w) > 2][:3]
+
+        try:
+
+            driver.get("https://www.flipkart.com/account/orders")
+
+            for _ in range(10):
+
+                time.sleep(1)
+
+                cards = driver.execute_script(
+
+                    "return [...document.querySelectorAll(\"a[href*='order_details']\")].map(a => [a.href, a.innerText.toLowerCase()])"
+
+                ) or []
+
+                for href, text in cards:
+
+                    if all(w in text for w in words):
+
+                        match = re.search(r"order_id=(OD\d+)", href)
+
+                        if match:
+
+                            return match.group(1)
+
+        except Exception:
+
+            return None
+
+        return None
+
+
+
     def _place_order_button(self, driver):
         xpath = (
             "//*[self::button or self::a or self::div or self::span]"

@@ -48,6 +48,13 @@ if (!el) return '';
 var b = (el.closest && el.closest("button,a,[role='button'],input[type='submit'],input[type='button']")) || el;
 var parts = [b.innerText || '', b.value || '', (b.getAttribute && b.getAttribute('aria-label')) || ''].map(function (x) { return x.trim(); });
 var t = parts.filter(function (x, i) { return x && parts.indexOf(x) === i; }).join(' ');
+if (!t.trim()) {
+  // text-less overlay inputs (Amazon: <input class="a-button-input" aria-labelledby=…> over the visible label)
+  var ids = (b.getAttribute && b.getAttribute('aria-labelledby')) || '';
+  t = ids.split(/\\s+/).map(function (id) { var n = id && document.getElementById(id); return n ? n.innerText : ''; }).join(' ');
+  var wrap = b.closest && b.closest('.a-button, .a-button-inner');
+  if (!t.trim() && wrap) t = wrap.innerText || '';
+}
 return t.replace(/\\s+/g, ' ');
 """
 _POINT_JS = "var e = document.elementFromPoint(arguments[0], arguments[1]); " + _TEXT_JS.replace(
@@ -56,7 +63,9 @@ _ACTIVE_JS = "var e = document.activeElement; " + _TEXT_JS.replace("var el = arg
 _TOTAL_JS = r"""
 var t = document.body ? document.body.innerText : '';
 // the final amount first: Amazon shows "Total: ₹10,035" above "Order Total: ₹10,016" (free-shipping credit, 8 Dec 2026)
-var labels = ['order total', 'grand total', 'total payable', 'amount payable', 'payable amount', 'total amount', 'total'];
+// 'to pay' before a bare 'total', and the bare 'total' only at the start of a line: JioMart lists "MRP Total ₹1,199"
+// (struck-through price) above "Total ₹199" (9 Dec 2026)
+var labels = ['order total', 'grand total', 'total payable', 'amount payable', 'payable amount', 'to pay', 'total amount', '(?:^|\\n)\\s*total'];
 for (var i = 0; i < labels.length; i++) {
   var m = t.match(new RegExp(labels[i] + '\\s*[:\\n\\s]*((₹|rs\\.?)\\s*[\\d,]+(\\.\\d+)?)', 'i'));
   if (m) return m[1];
@@ -98,7 +107,18 @@ def install(driver) -> None:
         return original(command, params)
 
     driver.execute = execute
+    driver._review_guard_original = original
     driver._review_guard_installed = True
+
+
+def confirm_final(driver, label: str) -> None:
+    """Pause for approval BEFORE a click that pays although its element carries no 'pay' wording. Seen 8 Dec 2026:
+    Croma's net-banking bank tile ('HDFC') goes straight to the bank's login page and Croma records a
+    'Payment Pending' order. No-op when approval is off or this run is already approved."""
+    engine = getattr(_local, "engine", None)
+    if engine is None or engine.final_approved:
+        return
+    _pause_for_approval(engine, driver, getattr(driver, "_review_guard_original", None) or driver.execute, label)
 
 
 def _script(original, script: str, args: list) -> Any:
@@ -202,9 +222,10 @@ def price_jump(expected_unit, quantity, total):
 
 
 def _pause_for_approval(engine, driver, original, label: str) -> None:
-    total = _script(original, _TOTAL_JS, []) or ""
-    if not total:  # inside a payment iframe (Croma / Juspay) the total is on the parent page; the payment step records it
-        total = str((getattr(engine, "run_context", None) or {}).get("checkout_total_text") or "")
+    # The payment step's own reading of the amount to pay wins (Croma "Payable amount" incl. delivery; JioOnePay
+    # "Pay ₹…"): on 8 Dec 2026 the page scan picked Croma's "Amount Payable ₹94,990" (before the ₹89 delivery).
+    total = str((getattr(engine, "run_context", None) or {}).get("checkout_total_text") or "") \
+        or _script(original, _TOTAL_JS, []) or ""
     _local.inspecting = True
     try:
         url = original(Command.GET_CURRENT_URL, {}).get("value") or ""

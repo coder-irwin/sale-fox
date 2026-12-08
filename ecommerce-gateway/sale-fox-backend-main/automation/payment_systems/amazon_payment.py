@@ -143,8 +143,13 @@ class AmazonPaymentSystem(BasePaymentSystem):
         engine.log("Cash on Delivery selected on Amazon.", "SUCCESS")
         time.sleep(1.2)
         self._click_label(driver, "use this payment method") or self._click_label(driver, "continue")
-        time.sleep(1.5)
-        if not (self._click_label(driver, "place your order") or self._click_label(driver, "place order")):
+        clicked = False
+        for _ in range(12):  # the button can appear late (9 Dec 2026, profile 2): look for up to ~12 s
+            time.sleep(1)
+            if self._click_label(driver, "place your order") or self._click_label(driver, "place order"):
+                clicked = True
+                break
+        if not clicked:
             raise RuntimeError("Amazon's 'Place your order' button was not found. Nothing was ordered.")
         else:
             engine.log("Clicked Place your order for Amazon Cash on Delivery.", "SUCCESS")
@@ -188,7 +193,25 @@ class AmazonPaymentSystem(BasePaymentSystem):
         label = "UPI" if is_upi else "Net Banking"
         engine.log(f"Selecting {label} on Amazon...", "ACTION")
         if is_upi:
-            if not (self._click_label(driver, "other upi apps") or self._click_label(driver, "upi")):
+            # 8 Dec 2026: Amazon lists UPI as "Scan and Pay with [UPI]" ("You will need to Scan the QR code on the payment
+            # page"), radio value …paymentMethod=UnifiedPaymentsInterface…QrCode. Without a UPI ID that QR option is
+            # used: after the approved "Place your order and pay" Amazon's payment page shows the QR (upi_watch shows it).
+            qr_radio = None
+            for _ in range(10):
+                qr_radio = next((r for r in driver.find_elements(
+                    By.CSS_SELECTOR, "input[type='radio'][value*='UnifiedPaymentsInterface']") if r.is_enabled()), None)
+                if qr_radio is not None:
+                    break
+                time.sleep(1)
+            picked = False
+            if upi_id:
+                picked = self._click_label(driver, "other upi apps") or self._click_label(driver, "upi")
+            if not picked and qr_radio is not None:
+                picked = bool(self.click_element_hard(driver, qr_radio))  # choosing the option pays nothing
+                upi_id = ""  # the QR option has no UPI ID field
+                if picked:
+                    engine.log("Chose Amazon's 'Scan and Pay with UPI' (QR on Amazon's payment page).", "SUCCESS")
+            if not picked:
                 raise RuntimeError("UPI not offered: Amazon shows no UPI option for this order (only cards / Pay Later / "
                                    "Net Banking / EMI / COD). Nothing was paid.")
             time.sleep(1)
@@ -227,9 +250,16 @@ class AmazonPaymentSystem(BasePaymentSystem):
         self._click_label(driver, "use this payment method") or self._click_label(driver, "continue")
         time.sleep(2)
         # Held by the approval pause (approval_id); continues only after a person approves this order + total.
-        if not (self._click_label(driver, "pay with net banking") or self._click_label(driver, "pay with upi")
-                or self._click_label(driver, "place your order and pay") or self._click_label(driver, "place your order")
-                or self._click_label(driver, "pay now")):
+        # The button can appear a moment after "Use this payment method" (9 Dec 2026, profile 2): look for up to 12 s.
+        clicked = False
+        for _ in range(12):
+            if (self._click_label(driver, "pay with net banking") or self._click_label(driver, "pay with upi")
+                    or self._click_label(driver, "place your order and pay") or self._click_label(driver, "place your order")
+                    or self._click_label(driver, "pay now")):
+                clicked = True
+                break
+            time.sleep(1)
+        if not clicked:
             raise RuntimeError(f"Amazon's 'Place your order and pay' button was not found for {label}. Nothing was paid.")
         time.sleep(4)
         with engine.lock:
@@ -309,11 +339,12 @@ class AmazonPaymentSystem(BasePaymentSystem):
             reason=(
                 f"Amazon order confirmation detected{f' ({order_id})' if order_id else ''}."
                 if confirmed
-                else f"Card ending in {last4} was submitted. Complete any bank verification in the visible browser."
+                else f"Card ending in {last4} was submitted. Enter the bank OTP in the window on your second screen; the "
+                     "order is confirmed here once the payment succeeds."
             ),
             card_last4=last4,
             product_name=product_name,
-            status=None if confirmed else "awaiting_confirmation",
+            status=None if confirmed else "awaiting_bank",
         )
         return True
 
