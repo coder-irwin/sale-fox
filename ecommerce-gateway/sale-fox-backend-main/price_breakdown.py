@@ -34,7 +34,20 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger("price-breakdown")
 BACKEND_ROOT = Path(__file__).resolve().parent
 GST_RATE = 0.18
-_browser_lock = threading.Lock()
+_browser_lock = threading.Lock()  # kept for helper scripts; the module itself locks per store (below)
+_store_locks: Dict[str, threading.Lock] = {}
+_store_locks_guard = threading.Lock()
+
+
+def _store_lock(store_dir: str) -> threading.Lock:
+    """One lock per store browser profile. A single global lock made the 'all offers & GST' read go store after store
+    (60-95 s for 5 stores, 8 Dec 2026); each store has its own Chrome profile, so different stores can run together."""
+    with _store_locks_guard:
+        return _store_locks.setdefault(store_dir, threading.Lock())
+
+
+_breakdown_cache: Dict[tuple, tuple] = {}
+BREAKDOWN_CACHE_SECONDS = 900
 _gst_lock = threading.Lock()
 
 
@@ -206,7 +219,7 @@ def _amazon_sheet(url: str) -> Optional[List[Dict[str, Any]]]:
     from selenium import webdriver
     from selenium.webdriver.common.by import By
     emi_text = ""
-    with _browser_lock:
+    with _store_lock("amazon"):
         driver = profile_tab("amazon", "amazon", 1)
         driver.set_page_load_timeout(40)
         try:
@@ -282,7 +295,7 @@ def _reliance_page(url: str) -> Dict[str, Any]:
     port = chrome_session.debug_port("reliance-digital", 1)
     if not chrome_session.devtools_alive(port):
         raise RuntimeError("The Reliance browser profile is not open (it is started by a Reliance search or checkout).")
-    with _browser_lock:
+    with _store_lock("reliance-digital"):
         options = webdriver.ChromeOptions()
         options.debugger_address = f"127.0.0.1:{port}"
         driver = webdriver.Chrome(options=options)
@@ -355,7 +368,7 @@ def _profile_page_text(store_dir: str, url: str, ready=("Offer", "offer")) -> st
     port = chrome_session.debug_port(store_dir, 1)
     if not chrome_session.devtools_alive(port):
         raise RuntimeError(f"The {store_dir} browser profile is not open (it opens with a checkout run).")
-    with _browser_lock:
+    with _store_lock(store_dir):
         options = webdriver.ChromeOptions()
         options.debugger_address = f"127.0.0.1:{port}"
         driver = webdriver.Chrome(options=options)
@@ -584,7 +597,21 @@ def start_gst_check(url: str, account: int = 2, gstin: str = "07QQQQQ0002Q1ZZ", 
 # Main
 # ---------------------------------------------------------------------------
 
-def breakdown(store: str, url: str, listed: Optional[float] = None, full_amazon_offers: bool = True) -> Dict[str, Any]:
+def breakdown(store: str, url: str, listed: Optional[float] = None, full_amazon_offers: bool = True,
+              refresh: bool = False) -> Dict[str, Any]:
+    """Cached for 15 min per listing (the store page is read again on refresh=True)."""
+    import time as _t
+    key = (store, url, round(float(listed or 0)), full_amazon_offers)
+    hit = _breakdown_cache.get(key)
+    if hit and not refresh and _t.time() - hit[0] < BREAKDOWN_CACHE_SECONDS:
+        return {**hit[1], "from_cache": True}
+    result = _breakdown_live(store, url, listed, full_amazon_offers)
+    if not result.get("error"):
+        _breakdown_cache[key] = (_t.time(), result)
+    return result
+
+
+def _breakdown_live(store: str, url: str, listed: Optional[float] = None, full_amazon_offers: bool = True) -> Dict[str, Any]:
     import product_details
     if store == "reliance":
         try:

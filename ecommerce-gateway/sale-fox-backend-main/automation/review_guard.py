@@ -55,8 +55,13 @@ _POINT_JS = "var e = document.elementFromPoint(arguments[0], arguments[1]); " + 
 _ACTIVE_JS = "var e = document.activeElement; " + _TEXT_JS.replace("var el = arguments[0];", "var el = e;")
 _TOTAL_JS = r"""
 var t = document.body ? document.body.innerText : '';
-var m = t.match(/(order total|total amount|amount payable|payable amount|total payable|grand total|total)\s*[:\n\s]*((₹|rs\.?)\s*[\d,]+(\.\d+)?)/i);
-return m ? m[2] : '';
+// the final amount first: Amazon shows "Total: ₹10,035" above "Order Total: ₹10,016" (free-shipping credit, 8 Dec 2026)
+var labels = ['order total', 'grand total', 'total payable', 'amount payable', 'payable amount', 'total amount', 'total'];
+for (var i = 0; i < labels.length; i++) {
+  var m = t.match(new RegExp(labels[i] + '\\s*[:\\n\\s]*((₹|rs\\.?)\\s*[\\d,]+(\\.\\d+)?)', 'i'));
+  if (m) return m[1];
+}
+return '';
 """
 
 _local = threading.local()

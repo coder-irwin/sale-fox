@@ -12,6 +12,27 @@ const DEFAULT_ACCOUNTS = [
 
 const MAX_BULK_QUANTITY = 10;
 
+// Store rules seen in live runs (7–8 Dec 2026). Shown above the bulk form so nobody learns them the hard way.
+const STORE_BULK_NOTES = {
+  amazon: [
+    "Do not repeat the same Cash on Delivery order within a few minutes: Amazon silently does not create the second one. Put all units in ONE order (Units per order = total, up to 10).",
+    "Only Amazon profile 1 is signed in. Profiles 2–5 need the client's Amazon IDs and a one-time sign-in first.",
+  ],
+  flipkart: ["5 Flipkart profiles are signed in (1 = Akaash, 2–5 = client IDs); bulk rotates through the ticked ones."],
+  jiomart: [
+    "JioMart limits some phones per customer (iPhone 17: 1 per account). If it says 'Max limit reached', use another product or account.",
+    "UPI: the batch pauses after each order. Scan the QR in the live view, pay, then press Resume.",
+  ],
+  reliance: [
+    "Reliance allows 1 iPhone per order. Only profile 1 is set up.",
+    "UPI: the batch pauses after each order. Scan the QR in the live view, pay, then press Resume.",
+  ],
+  croma: [
+    "Croma allows 1 iPhone per order and has no Cash on Delivery (UPI / card only). Only profile 1 is set up.",
+    "UPI: the batch pauses after each order. Scan the QR in the live view, pay, then press Resume.",
+  ],
+};
+
 const CARD_GRADIENTS = [
   "linear-gradient(135deg, #1e3c72 0%, #2a5298 100%)",
   "linear-gradient(135deg, #eb3349 0%, #f45c43 100%)",
@@ -499,6 +520,16 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   const bulkPerOrderNum = Math.min(MAX_BULK_QUANTITY, Math.max(1, parseInt(bulkPerOrder, 10) || 1));
   const bulkOrderCount = bulkTotalNum > 0 ? Math.ceil(bulkTotalNum / bulkPerOrderNum) : 0;
   const bulkRunning = bulkBatch?.status === "running";
+  // the server lists profiles 1–5 for every store; only those with a login ID are set up (others say "Profile N")
+  const configuredProfiles = new Set((profileAccounts || []).filter((a) => a.email).map((a) => Number(a.account)));
+  const bulkWarnings = [];
+  const missingProfiles = bulkAccounts.filter((id) => configuredProfiles.size && !configuredProfiles.has(id));
+  if (missingProfiles.length) {
+    bulkWarnings.push(`Profile ${missingProfiles.join(", ")} is not set up for ${brandName || "this store"}: the batch will stop there. Untick it.`);
+  }
+  if (brandKey === "amazon" && bulkOrderCount > bulkAccounts.length) {
+    bulkWarnings.push(`${bulkOrderCount} orders on ${bulkAccounts.length} Amazon profile(s) means repeat orders on the same account, which Amazon may silently not create. Set Units per order to ${Math.min(bulkTotalNum, MAX_BULK_QUANTITY)}.`);
+  }
 
   useEffect(() => {
     if (!apiBase) return undefined;
@@ -626,7 +657,10 @@ export default function SamsungBulkBotModal({ product, onClose }) {
 
   return (
     <div className="samsung-bulk-modal-overlay" onClick={onClose}>
-      <div className="samsung-bulk-modal-container" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`samsung-bulk-modal-container${["starting", "running", "awaiting_otp", "awaiting_confirmation", "awaiting_upi_qr"].includes(botStatus) || bulkRunning ? " is-running" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="samsung-bulk-header">
           <div className="samsung-bulk-header-left">
@@ -661,14 +695,14 @@ export default function SamsungBulkBotModal({ product, onClose }) {
           </div>
           <div className="samsung-bulk-header-right">
             <span className={`bot-status-pill status-${botStatus}`}>
-              {botStatus === "idle" && "⚪ Bot Idle"}
-              {botStatus === "starting" && "🟡 Starting"}
-              {botStatus === "running" && "🟡 Bot Running"}
-              {botStatus === "awaiting_otp" && "🔐 Verification Required"}
-              {botStatus === "awaiting_confirmation" && (finalPending ? "🟠 Waiting for your approval" : "🟠 Store / bank action required")}
-              {botStatus === "completed" && "🟢 Completed"}
-              {botStatus === "cancelled" && "🟠 Purchase Cancelled (Alert Sent)"}
-              {botStatus === "error" && (notification?.status === "COD not available" ? "🟠 COD not available" : "🔴 Error")}
+              {botStatus === "idle" && "Bot Idle"}
+              {botStatus === "starting" && "Starting"}
+              {botStatus === "running" && "Bot Running"}
+              {botStatus === "awaiting_otp" && "Verification Required"}
+              {botStatus === "awaiting_confirmation" && (finalPending ? "Waiting for your approval" : "Store / bank action required")}
+              {botStatus === "completed" && "Completed"}
+              {botStatus === "cancelled" && "Purchase Cancelled (Alert Sent)"}
+              {botStatus === "error" && (notification?.status === "COD not available" ? "COD not available" : "Error")}
             </span>
             <button type="button" className="bulk-modal-close-btn" onClick={onClose} aria-label="Close">
               ✕
@@ -681,7 +715,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
           {/* Left Column: Device & Order Specs */}
           <div className="bulk-col bulk-col-product">
             <div className="bulk-section-card">
-              <h3 className="section-title">📱 Target Device</h3>
+              <h3 className="section-title">Product</h3>
               <div className="bulk-product-preview">
                 <img src={product?.image} alt={product?.name} className="bulk-product-img" />
                 <div className="bulk-product-meta">
@@ -729,12 +763,12 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               {/* Delivery Address Card */}
               <div className="bulk-address-card">
                 <div className="address-header">
-                  <span>📍 Shipping Details</span>
+                  <span>Shipping Details</span>
                 </div>
                 <p className="address-lines">
                   Shipping information is read from the local browser profile or environment settings. Personal details are not returned by the API.
                 </p>
-                {autoPicked && <p className="auto-picked-note">✨ {autoPicked}</p>}
+                {autoPicked && <p className="auto-picked-note">{autoPicked}</p>}
                 <div style={{ marginTop: "8px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                   <label htmlFor="checkout-gst-pick">GST invoice:</label>
                   <select
@@ -799,7 +833,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             {/* Account Selector */}
             <div className="bulk-section-card">
               <h3 className="section-title">
-                👥 Browser Profile
+                Browser Profile
                 <span className="section-badge">Local</span>
               </h3>
               <p className="section-hint">Choose one of the local browser profiles configured for this store:</p>
@@ -819,7 +853,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                         );
                       }}
                     >
-                      <span className="account-avatar">👤</span>
+                      <span className="account-avatar"></span>
                       <div className="account-details">
                         <span className="account-name">{configured.label || acc.name}</span>
                         <span className="account-desc">
@@ -838,18 +872,18 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             <div className="bulk-section-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <h3 className="section-title" style={{ margin: 0 }}>
-                  💰 Payment Method
+                  Payment Method
                   <span className="section-badge" style={{ background: "#00b259" }}>{availablePaymentMethods.length} Available</span>
                 </h3>
               </div>
               <p className="section-hint" style={{ marginTop: "4px" }}>Select payment option for {brandName} checkout:</p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "8px", marginTop: "10px" }}>
                 {[
-                  { id: "cards", label: "Credit / Debit Cards", icon: "💳", desc: "Use a locally configured card" },
-                  { id: "emi", label: "EMI on Cards", icon: "🏦", desc: "Use the configured card with EMI" },
-                  { id: "upi", label: "UPI", icon: "📱", desc: "Your UPI ID (optional); you approve in your UPI app" },
-                  { id: "cod", label: "Cash on Delivery", icon: "💵", desc: "Choose COD if the store offers it" },
-                  { id: "netbanking", label: "Net Banking", icon: "🌐", desc: "Pick your bank; you log in at the bank" },
+                  { id: "cards", label: "Credit / Debit Cards", icon: "", desc: "Use a locally configured card" },
+                  { id: "emi", label: "EMI on Cards", icon: "", desc: "Use the configured card with EMI" },
+                  { id: "upi", label: "UPI", icon: "", desc: "Your UPI ID (optional); you approve in your UPI app" },
+                  { id: "cod", label: "Cash on Delivery", icon: "", desc: "Choose COD if the store offers it" },
+                  { id: "netbanking", label: "Net Banking", icon: "", desc: "Pick your bank; you log in at the bank" },
                 ].filter((option) => availablePaymentMethods.includes(option.id)).map((opt) => (
                   <button
                     key={opt.id}
@@ -895,7 +929,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
 
               {(paymentMethod === "upi" || paymentMethod === "netbanking") && (
                 <p className="card-check-note">
-                  🔒 The bot stops at the store's "Pay" button for your approval. After you approve, you finish the
+                  The bot stops at the store's "Pay" button for your approval. After you approve, you finish the
                   payment yourself ({paymentMethod === "upi" ? "UPI PIN in your UPI app" : "login on your bank's page"}); the bot never sees it.
                 </p>
               )}
@@ -912,7 +946,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
 
               {paymentMethod === "cod" && (
                 <div style={{ marginTop: "8px", padding: "8px 12px", background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "6px", display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "16px" }}>💵</span>
+                  <span style={{ fontSize: "16px" }}></span>
                   <span style={{ fontSize: "11px", color: "#a7f3d0" }}>
                     <strong>COD selected:</strong> The store may place an order automatically. Review the item, address, and payment details in the visible browser.
                   </span>
@@ -924,7 +958,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             <div className="bulk-section-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
                 <h3 className="section-title" style={{ margin: 0, lineHeight: 1.3 }}>
-                  💳 Payment Card Rotation
+                  Payment Card Rotation
                   <span className="section-badge">{cards.length} Cards</span>
                 </h3>
                 {/* Hidden File Input for CSV */}
@@ -954,13 +988,13 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   onClick={() => csvInputRef.current?.click()}
                   title="Upload CSV to auto-read virtual cards & passwords"
                 >
-                  📥 Import CSV
+                  Import CSV
                 </button>
               </div>
 
               {cards[selectedCardIndex]?.test && (
                 <p className="card-check-note">
-                  🧪 Dummy test card → <b>card check</b>: the bot chooses card payment, opens the store's card form
+                  Dummy test card → <b>card check</b>: the bot chooses card payment, opens the store's card form
                   and stops there. No card number is typed and nothing is ordered.
                 </p>
               )}
@@ -976,7 +1010,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                       }}
                     >
                       <div className="card-top">
-                        <span className="card-chip">💳</span>
+                        <span className="card-chip"></span>
                         <span className="card-brand">{card.brand}</span>
                       </div>
                       <div className="card-number">•••• •••• •••• {card.last4}</div>
@@ -1015,14 +1049,19 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             {/* Bulk purchase: many separate orders */}
             <div className="bulk-section-card">
               <h3 className="section-title">
-                📦 Bulk purchase (many orders)
+                Bulk purchase (many orders)
                 <span className="section-badge">Real orders</span>
               </h3>
               <p className="section-hint">
                 Buys the total as separate orders, one after another, using the payment method and GST above.
-                Stops at the first order that is not confirmed. Cash on Delivery works best: UPI or card
-                approvals stop the batch after the first order.
+                Each order stops for your approval. Stops at the first order that is not confirmed. With UPI the
+                batch pauses after each order until you pay and press Resume.
               </p>
+              {(STORE_BULK_NOTES[brandKey] || []).length > 0 && (
+                <ul className="section-hint" style={{ margin: "6px 0", paddingLeft: "18px", color: "#fbbf24" }} aria-label="Store rules">
+                  {STORE_BULK_NOTES[brandKey].map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              )}
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", fontSize: "13px" }}>
                 <label>
                   Total units{" "}
@@ -1051,6 +1090,11 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   profiles {bulkAccounts.join(", ")}. Estimated ₹{(unitPriceNum * bulkTotalNum).toLocaleString("en-IN")}.
                 </p>
               )}
+              {bulkWarnings.map((w) => (
+                <p key={w} role="alert" style={{ margin: "6px 0", padding: "6px 8px", borderRadius: "6px", background: "rgba(239,68,68,0.12)", color: "#f87171", fontSize: "12px" }}>
+                  ⚠ {w}
+                </p>
+              ))}
               <label style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginTop: "8px", color: "#fbbf24", fontSize: "12px" }}>
                 <input type="checkbox" checked={bulkConfirm} disabled={bulkRunning}
                   onChange={(e) => setBulkConfirm(e.target.checked)} />
@@ -1127,7 +1171,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
           <div className="bulk-col bulk-col-terminal">
             {/* Pipeline Stepper */}
             <div className="bulk-section-card">
-              <h3 className="section-title">⚡ Automation Pipeline</h3>
+              <h3 className="section-title">Checkout steps</h3>
               <div className="pipeline-steps">
                 {pipelineSteps.map((st) => {
                   let stepState = "pending";
@@ -1186,7 +1230,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                     : "0 4px 20px rgba(239, 68, 68, 0.25)"
                 }}>
                   <span style={{ fontSize: "30px", marginTop: "2px" }}>
-                    {isCodConfirmed ? "💵" : isUpiActive ? "⚡" : "⚠️"}
+                    {isCodConfirmed ? "" : isUpiActive ? "" : "⚠"}
                   </span>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -1212,13 +1256,13 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                     {isCodConfirmed ? (
                       <>
                         <p style={{ margin: "6px 0 0", color: "#f1f5f9", fontSize: "13px", lineHeight: "1.5" }}>
-                          ✅ <strong>Cash on Delivery:</strong> {notification.reason || "Review the order status in the store browser."}
+                          <strong>Cash on Delivery:</strong> {notification.reason || "Review the order status in the store browser."}
                         </p>
                       </>
                     ) : isUpiActive ? (
                       <>
                         <p style={{ margin: "6px 0 0", color: "#f1f5f9", fontSize: "13px", lineHeight: "1.5" }}>
-                          📱 <strong>UPI flow active:</strong> Continue and verify the payment in the visible store browser.
+                          <strong>UPI flow active:</strong> Continue and verify the payment in the visible store browser.
                         </p>
                         <div style={{ marginTop: "8px", display: "flex", gap: "10px", alignItems: "center" }}>
                           <a
@@ -1238,10 +1282,10 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                               textDecoration: "none"
                             }}
                           >
-                            ↗️ Open Live View
+                            ↗ Open Live View
                           </a>
                           <span style={{ fontSize: "11px", color: "#94a3b8" }}>
-                            Or scan from the Desktop Live Screen below
+                            Or scan from the Live view below
                           </span>
                         </div>
                       </>
@@ -1251,7 +1295,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                           <strong>Reason:</strong> {notification.reason || "Action required on payment portal."}
                         </p>
                         <div style={{ marginTop: "6px", padding: "6px 10px", background: "rgba(0,0,0,0.35)", borderRadius: "6px", fontSize: "11px", color: "#94a3b8" }}>
-                          💡 <strong>Notice:</strong> Please inspect the visible Chrome window on your desktop to complete or verify your checkout.
+                          <strong>Notice:</strong> Check the live view to complete or verify your checkout.
                         </div>
                       </>
                     )}
@@ -1263,29 +1307,24 @@ export default function SamsungBulkBotModal({ product, onClose }) {
             {/* Live Streaming Terminal & Desktop Screen Mirror */}
             <div className="bulk-section-card terminal-card">
               <div className="terminal-header">
-                <div className="terminal-dots">
-                  <span className="dot red" />
-                  <span className="dot yellow" />
-                  <span className="dot green" />
-                </div>
                 <div className="screen-view-tabs">
                   <button
                     type="button"
                     className={`screen-tab-btn ${screenTab === "screen" ? "active" : ""}`}
                     onClick={() => setScreenTab("screen")}
                   >
-                    🖥️ Desktop Live Screen
+                    Live view
                   </button>
                   <button
                     type="button"
                     className={`screen-tab-btn ${screenTab === "terminal" ? "active" : ""}`}
                     onClick={() => setScreenTab("terminal")}
                   >
-                    ⌨️ Terminal Logs
+                    Activity log
                   </button>
                 </div>
                 <span className={`terminal-badge ${screenTab === "screen" ? "badge-screen" : ""}`}>
-                  {screenTab === "screen" ? "● SCREEN LIVE" : "LIVE STREAM"}
+                  {screenTab === "screen" ? "Live" : "LIVE STREAM"}
                 </span>
               </div>
 
@@ -1308,15 +1347,15 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                       Check the product, address, quantity and payment in the live view below.
                     </p>
                     {finalPending.price_warning && (
-                      <p className="final-price-warning">⚠️ {finalPending.price_warning}</p>
+                      <p className="final-price-warning">⚠ {finalPending.price_warning}</p>
                     )}
                   </div>
                   <div className="final-approval-actions">
                     <button type="button" className="final-approve-btn" onClick={handleApproveFinal} disabled={approving}>
-                      {approving ? "Approving…" : "✅ Approve & place order"}
+                      {approving ? "Approving…" : "Approve and place order"}
                     </button>
                     <button type="button" className="final-cancel-btn" onClick={handleResetBot} disabled={approving}>
-                      ✖ Stop (don’t order)
+                      Stop, do not order
                     </button>
                   </div>
                 </div>
@@ -1325,13 +1364,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               {screenTab === "screen" ? (
                 <div className="desktop-screen-viewport">
                   <div className="screen-browser-bar">
-                    <div className="browser-nav-icons">
-                      <span>‹</span>
-                      <span>›</span>
-                      <span>↻</span>
-                    </div>
                     <div className="screen-url-bar">
-                      <span className="lock-icon">🔒</span>
+                      <span className="lock-icon"></span>
                       <span className="url-text">{liveUrl || "https://www.samsung.com/in/"}</span>
                     </div>
                     <span className="browser-profile-tag">account_{selectedAccount}</span>
@@ -1342,25 +1376,25 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                       className="btn-popout-screen"
                       title="Open full live Chrome screen stream in a separate tab or window"
                     >
-                      ↗️ Pop Out
+                      ↗ Open in new tab
                     </a>
                   </div>
                   <div className="screen-display-area">
                     {liveScreenshot ? (
                       <div className="screen-img-wrapper">
                         <img src={liveScreenshot} alt="Live Chrome Desktop Screen" className="screen-live-img" />
-                        <span className="screen-live-tag">● LIVE STREAMING</span>
+                        <span className="screen-live-tag">Live</span>
                       </div>
                     ) : (
                       <div className="screen-idle-placeholder">
-                        <div className="placeholder-icon">🖥️</div>
-                        <h4>Desktop Screen Mirror Ready</h4>
+                        <div className="placeholder-icon"></div>
+                        <h4>Live view will appear here</h4>
                         <p>Active Profile: <code>account_{selectedAccount}</code></p>
                         <p className="placeholder-sub">
                           Click <strong>"Start Checkout Flow"</strong> or <strong>"Launch Browser Profile"</strong> to stream Chrome live here.
                         </p>
                         <div className="os-hint-box">
-                          💡 The real Chrome window also opens on your desktop and remains available for review.
+                          The store page is shown here while the run is active.
                         </div>
                       </div>
                     )}
@@ -1386,7 +1420,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 onClick={handleLaunchBrowser}
                 disabled={!apiBase || browserLaunching || ["starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"].includes(botStatus)}
               >
-                {browserLaunching ? "Launching..." : "🌐 Launch Browser Profile"}
+                {browserLaunching ? "Launching..." : "Launch Browser Profile"}
               </button>
               {["running", "awaiting_otp", "awaiting_upi_qr", "awaiting_confirmation"].includes(botStatus) ? (
                 <button
@@ -1394,7 +1428,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   className="btn-stop-bot"
                   onClick={handleResetBot}
                 >
-                  ⏹ Stop Automation
+                  Stop Automation
                 </button>
               ) : (
                 <button
@@ -1441,7 +1475,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 color: "#fff",
               }}
             >
-              <div style={{ fontSize: "42px", marginBottom: "8px" }}>🔐</div>
+              <div style={{ fontSize: "42px", marginBottom: "8px" }}></div>
               <h3 style={{ margin: "0 0 6px", fontSize: "20px", fontWeight: "700", color: "#f9fafb" }}>
                 {brandName} Login OTP Verification
               </h3>
@@ -1497,7 +1531,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                     transition: "transform 0.1s ease",
                   }}
                 >
-                  {otpSubmitting ? `⏳ Submitting OTP to ${brandName}...` : "✓ Submit OTP & Continue Checkout"}
+                  {otpSubmitting ? `Submitting OTP to ${brandName}...` : "✓ Submit OTP & Continue Checkout"}
                 </button>
 
                 <div style={{ display: "flex", gap: "10px" }}>
@@ -1517,7 +1551,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                       cursor: "pointer",
                     }}
                   >
-                    ↗️ Pop Out Floating Window
+                    ↗ Open in new tab Floating Window
                   </button>
                   <button
                     type="button"
@@ -1538,7 +1572,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               </div>
 
               <div style={{ marginTop: "14px", fontSize: "11px", color: "#6b7280" }}>
-                💡 <strong>Tip:</strong> The real Chrome window is also visible on your Windows desktop. You can enter the OTP directly there or right here in this floating window.
+                <strong>Tip:</strong> You can also open the live view in a new tab and enter the OTP there there or right here in this floating window.
               </div>
             </div>
           </div>

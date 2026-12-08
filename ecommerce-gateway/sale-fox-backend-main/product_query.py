@@ -224,5 +224,11 @@ def any_product_mode():
         _mode.any_product = previous
 
 
+def in_wider_retry() -> bool:
+    """True inside any_product_mode(): the one wider retry after a phone search found nothing. Its listings
+    can only become 'related', so scrapers keep it short (first pages only)."""
+    return bool(getattr(_mode, "any_product", False))
+
+
 def is_non_phone_query(query: str) -> bool:
     return bool(getattr(_mode, "any_product", False)) or non_phone_category(query) is not None

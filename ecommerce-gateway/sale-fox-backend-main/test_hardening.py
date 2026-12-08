@@ -186,3 +186,27 @@ class CromaJuspayPaymentTests(unittest.TestCase):
             def execute_script(self, _):
                 return "Gift Card/Voucher\nPayable amount:\n₹95,079.00\nPay Now"
         self.assertEqual(CromaPaymentSystem()._payable_amount(D()), "₹95,079.00")
+
+
+class NoInventedDataTests(unittest.TestCase):
+    """Found in the 7 Dec 2026 log review: scrapers attached typed-in bank offers, random review counts and random
+    ratings to products. Nothing a store did not show may be produced."""
+
+    SCRAPERS = ["croma/croma_scraper.py", "jiomart/jiomart_scraper.py", "reliance/reliance_scraper.py",
+                "flipkart/flipkart_scraper.py", "samsung/samsung_scraper.py"]
+
+    def test_no_typed_in_offers_or_random_numbers(self):
+        import re
+        for rel in self.SCRAPERS:
+            src = (HERE / "scrapers" / "brand_scrapers" / rel).read_text()
+            self.assertNotIn('"bank_offers": [', src, rel)
+            self.assertIsNone(re.search(r'"best_bank_offer":\s*"', src), rel)
+            for line in src.splitlines():
+                if re.search(r"random\.(randint|uniform)", line):
+                    self.assertRegex(line, r"sleep|wait|delay", f"{rel}: {line.strip()}")
+
+    def test_flipkart_query_keeps_ai_plus_intact(self):
+        sys.path.insert(0, str(HERE / "scrapers" / "brand_scrapers" / "flipkart"))
+        from flipkart_scraper import parse_natural_query
+        self.assertEqual(parse_natural_query("ai+ pulse 2")["search_keyword"], "AI+ pulse 2")
+        self.assertEqual(parse_natural_query("iphone 17")["search_keyword"], "iPhone 17")

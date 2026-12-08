@@ -153,11 +153,48 @@ class JioMartPaymentSystem(BasePaymentSystem):
         )
         return True
 
+    def generate_qr(self, driver, engine) -> bool:
+        """JioOnePay (JioMart and Reliance): after 'Pay via QR Code' a 'Generate QR code' button shows the payable
+        QR. It is the final step: review_guard pauses on this click until a person approves (with the amount read
+        here), then the QR stays in the live view to be scanned. False when the button is not there."""
+        import re as _re
+        body = ""
+        for _ in range(20):  # the button appears a moment after 'Pay via QR Code' is selected (missed at 1.5 s, 8 Dec)
+            body = driver.execute_script("return document.body ? document.body.innerText : ''") or ""
+            if "generate qr code" in body.lower():
+                break
+            time.sleep(0.5)
+        else:
+            return False
+        amount = _re.search(r"₹\s*[\d,]+(?:\.\d+)?", body)
+        if amount and isinstance(getattr(engine, "run_context", None), dict):
+            engine.run_context["checkout_total_text"] = amount.group(0).replace(" ", "")
+        engine.log(f"JioOnePay: 'Generate QR code' is the final step{' (' + amount.group(0) + ')' if amount else ''}; needs approval.", "ACTION")
+        if not self._click_label(driver, "generate qr code"):
+            raise RuntimeError("JioOnePay's 'Generate QR code' button could not be clicked. Nothing was paid.")
+        for _ in range(20):
+            time.sleep(1)
+            shown = driver.execute_script(
+                "return [...document.querySelectorAll('img,canvas,svg')].some(e => { const r = e.getBoundingClientRect();"
+                " return r.width >= 120 && r.height >= 120 && Math.abs(r.width - r.height) < 30; })")
+            if shown:
+                engine.log("UPI QR is on screen: scan it in the live view and pay in a UPI app.", "HANDOFF")
+                return True
+        engine.log("Generate QR code was clicked; the QR did not show within 20 s. Check the live view.", "WARNING")
+        return True
+
     def _pay_upi(self, driver, engine, product_name: str, upi_id: str) -> bool:
         engine.log("Handling JioMart UPI payment.", "ACTION")
         # JioOnePay (payments.jio.com, Dec 2026) lists UPI as "Pay via QR Code"; older pages say "UPI" / "Pay by any UPI app".
         # The gateway is sometimes slow or times out: wait for the options, refresh once, and say so if it never loads.
         labels = ("pay via qr code", "upi", "pay by any upi app", "pay via upi", "upi id")
+        page = (driver.execute_script("return document.body ? document.body.innerText : ''") or "").lower()
+        if "max limit reached" in page or ("your cart is empty" in page and "/cart" in (driver.current_url or "")):
+            # Observed 8 Dec 2026: "Cart Updated. Max limit reached for 1 item" after 'Proceed to pay', and JioMart
+            # removed the item: this account has used its purchase limit for this product.
+            raise RuntimeError(f"JioMart: 'Max limit reached' for '{product_name}' on this account. JioMart removed it "
+                               "from the cart (per-customer purchase limit). Nothing was ordered; use another account "
+                               "or product.")
         refreshed = False
         for _ in range(25):
             if any(self._click_label(driver, label) for label in labels):
@@ -173,6 +210,17 @@ class JioMartPaymentSystem(BasePaymentSystem):
             if "can’t be reached" in body or "can't be reached" in body or "err_" in body:
                 raise RuntimeError("JioMart's payment page (payments.jio.com) did not load. Nothing was ordered; try again.")
             raise RuntimeError("JioMart did not show a UPI option.")
+        time.sleep(1.5)
+        if self.generate_qr(driver, engine):
+            engine.finish_flow(
+                success=True,
+                status_title="Awaiting UPI payment",
+                reason="JioMart: UPI QR is on screen (live view). Scan and pay it in a UPI app.",
+                card_last4="UPI",
+                product_name=product_name,
+                status="awaiting_upi_qr",
+            )
+            return True
         entered = False
         for field in driver.find_elements(By.XPATH, "//input[contains(@placeholder, 'UPI ID') or contains(@placeholder, 'VPA') or contains(@name, 'upi')]"):
             if field.is_displayed():

@@ -544,7 +544,8 @@ def offers_compare_route():
             return {"store": item["store"], "url": item["url"], "listed": item.get("price"), "offers": [], "best": None,
                     "gst": {}, "title": item.get("title"), "note": "Listed price only (offers are read on the 5 ordering stores)."}
         try:
-            result = price_breakdown.breakdown(str(item["store"]).lower(), item["url"], float(item.get("price") or 0) or None)
+            result = price_breakdown.breakdown(str(item["store"]).lower(), item["url"], float(item.get("price") or 0) or None,
+                                               refresh=bool(payload.get("refresh")))
         except Exception as exc:  # noqa: BLE001 - one store failing must not hide the others
             result = {"store": item["store"], "url": item["url"], "error": str(exc)[:200], "offers": [], "best": None,
                       "listed": item.get("price"), "gst": {}}

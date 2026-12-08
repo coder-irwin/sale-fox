@@ -97,7 +97,9 @@ class BulkTests(unittest.TestCase):
         self.assertIsNotNone(batch["finished_at"])
 
     def test_stops_when_an_order_is_not_confirmed(self):
-        for bad in ("awaiting_confirmation", "awaiting_upi_qr", "error", "cancelled"):
+        # "awaiting_upi_qr" is not here: since 8 Dec 2026 a UPI order pauses the bulk for payment
+        # (test_bulk_state.test_upi_order_pauses_bulk_until_resumed)
+        for bad in ("awaiting_confirmation", "error", "cancelled"):
             with self.subTest(status=bad):
                 batch, reqs = make_batch(self.engine, 50, 10, [1])
                 run = fake_orders(["completed", "completed", bad])

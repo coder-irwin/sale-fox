@@ -49,7 +49,7 @@ class AccountsTests(unittest.TestCase):
         TEST_LOG.unlink(missing_ok=True)
 
     def start(self, store, **extra):
-        payload = {"product_name": "Vivo T4 Lite", "payment_method": "cod", "quantity": 1, **extra}
+        payload = {"product_name": "Vivo T4 Lite", "payment_method": "upi" if store == "croma" else "cod", "quantity": 1, **extra}  # Croma has no COD
         with patch("unified_automation.threading.Thread") as thread:
             response = self.client.post(f"/api/automation/{store}/start", json=payload)
         with ENGINES[store].lock:

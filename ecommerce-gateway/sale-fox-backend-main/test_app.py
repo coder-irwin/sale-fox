@@ -194,7 +194,7 @@ class UnifiedApiTests(unittest.TestCase):
                 engine = ENGINES[store]
                 with engine.lock:
                     engine.state["status"] = "idle"
-                payment_method = "cards" if store == "apple" else "cod"
+                payment_method = "cards" if store == "apple" else "upi" if store == "croma" else "cod"
                 payload = {
                     "product_name": "Test phone",
                     "payment_method": payment_method,

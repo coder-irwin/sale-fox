@@ -257,6 +257,26 @@ def run_batch(
                     _cancel_rest(batch, order_reqs[position:])
                     return batch
                 return run_batch(engine, brand_key, batch, order_reqs[position:], run_order, sleep)
+            if state == "SUBMITTED" and not stop_event.is_set():
+                # UPI / bank: the store's QR or bank page is on screen; a person pays it. Bulk waits here instead of
+                # ending as "failed" (it did on 8 Dec 2026), and goes on with the next order when the person resumes.
+                batch["orders_done"] += 1
+                batch["units_done"] += req["quantity"]
+                pause_event.set()
+                batch.update(status="paused", message=(
+                    f"Order {idx} is at the payment step ({detail[:120]}). Pay it (scan the QR in the live view), "
+                    "then press Resume for the next order, or Cancel bulk."))
+                _save_job(batch)
+                engine.log(f"Bulk {batch['id']}: order {idx} waits for payment. Press Resume after paying.", "HANDOFF")
+                while pause_event.is_set() and not stop_event.is_set():
+                    sleep(0.5)
+                if stop_event.is_set():
+                    batch.update(status="stopped", message=f"Stopped by user after order {idx} (payment step).")
+                    _cancel_rest(batch, order_reqs[position + 1:])
+                    return batch
+                batch.update(status="running", message=f"Resumed after order {idx}.")
+                _save_job(batch)
+                continue
             if state != "CONFIRMED":
                 if stop_event.is_set():
                     batch.update(status="stopped", message=f"Stopped by user during order {idx}.")

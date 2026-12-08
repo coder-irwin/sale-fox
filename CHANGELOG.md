@@ -3,6 +3,35 @@
 All notable changes. Step-by-step history up to 6 Dec 2026 (steps 1–38) is in [`CHANGES.md`](CHANGES.md).
 
 ## [Unreleased]
+### Speed, search ranking, checkout screen (8 Dec 2026, 11:30)
+- **Offers & GST 60–95 s → 11 s** (5 stores, measured): one lock per store browser instead of one global lock, so stores are read at the same time; 15-min cache per listing (0 s on reopen); offers start loading as soon as the comparison opens; "Re-read" forces fresh reads.
+- **Search ranking:** results are ordered by closeness to the search (series words, nearest model number, fewer extra words). "iPhone 15" now lists iPhone 15 > 16 > 17 > 17 E > 18 Pro before Redmi / OnePlus / iQOO / OPPO "15" phones (checked in the dashboard). The flat listing's default "relevance" sort used to keep arrival order.
+- **Checkout window:** the live store page was cropped (object-fit: cover) and squeezed into a fixed 330 px box. During a run the window now switches to a run layout: large live view showing the whole page, compact step row, sticky approval bar. Decorative emoji, fake browser dots and wrong "Windows desktop" text removed; form fields styled.
+- **Approval total:** prefers "Order Total" (Amazon showed ₹10,035 "Total" vs ₹10,016 "Order Total").
+- **Bulk form:** store rules (Amazon repeat orders, JioMart limit, UPI pause, signed-in profiles) and live warnings; server logs a warning for repeat Amazon orders on one profile.
+- **Croma:** COD removed from its payment options (Croma has none).
+
+### Bulk ready on all 5 P0 stores (8 Dec 2026, 10:25)
+- **Verified live to the approval step (nothing ordered):** Amazon, Flipkart, Reliance, JioMart, Croma (totals in MASTER_TODO D7).
+- **Fixed (Amazon):** cart cleaner mistook "was removed from Shopping Cart" notes for items; quantity now set with the new "- 1 +" stepper (old dropdown gone); "Proceed to Buy" presses only the main cart, never the Amazon Now cart.
+- **Fixed (JioMart / Reliance):** "Generate QR code" is a guarded final step with the amount; the QR stays in the live view. JioMart's "Max limit reached" (per-customer limit) is reported as such.
+- **Bulk:** a UPI order pauses the job ("pay, then Resume") instead of failing it.
+- **Login:** a hidden (background) run that meets a sign-in page stops at once with the account to sign in, instead of waiting 15 min.
+- **Croma checkout on by default** (`tools/run_app.sh`).
+- **Accounts:** Flipkart ID 1 delivery address = [client locality]; 3 Flipkart test orders and the Amazon AI+ Pulse 2 order cancelled.
+- **Tools:** `tools/bulk_to_pause.py`. **Docs:** `EXTERNAL_REQUIREMENTS.md`.
+
+### Bulk buying fixes (7 Dec 2026, 21:05)
+- **False "Order Confirmed":** after an approved "Place your order" Amazon created no new order (2nd / 3rd identical COD order within minutes), yet the bot reported the earlier order's ID as confirmed twice. Now a confirmation needs Amazon's thank-you page, and an order ID already in the order log is never a new confirmation (run ends "not confirmed, check Your Orders"; bulk marks it for review, never retries). Rows 132 / 134 corrected to "Not placed".
+- **Amazon bulk cart cleaner:** worked on the whole page, including "Saved for later" and other carts, looped on a saved TV and failed every bulk run ("2 item(s) still in it"). Now only the active cart is emptied and verified.
+- **Measured:** Amazon allows up to 10 units of the AI+ Pulse 2 in one order (the stepper switches to a text box at 10).
+
+### Log review fixes (7 Dec 2026, 21:00)
+- **Removed invented data:** typed-in bank offers on every Croma / JioMart / Reliance / Flipkart search result, random review counts (Croma, Samsung) and random 4.4–4.8 star ratings (Samsung, shown on cards). Missing values are now empty; offers come only from each product page.
+- **Croma search speed:** stops after 3 pages with no match, and the wider "related" retry reads 3 pages instead of 15. "AI+ Pulse 2" compare: 90 s with a Croma timeout → 16.7 s.
+- **Flipkart query:** "ai+ pulse 2" was sent as "AI+ + pulse 2" (word-boundary bug); now "AI+ pulse 2".
+- **Tests:** `NoInventedDataTests` + Flipkart query test.
+
 ### Croma payment + Delhi addresses (7 Dec 2026, evening)
 - **Fixed:**
   - Croma payment step rebuilt from observation: closes the "Additional Offers" pop-up, waits for the Juspay payment frame, works inside it (UPI "Generate QR Code", cards "Place Order & Pay"); live run reached the approval pause at ₹95,079;

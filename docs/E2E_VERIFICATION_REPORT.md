@@ -183,3 +183,15 @@ More phones = more accounts (one per order on Reliance / JioMart / Croma) or bus
 **On hold by the owner:** the Amazon F07 order (₹12,419 at the final step, [client locality], COD) and the 3-order Flipkart bulk test (3 × ₹329 earbuds, IDs 2–4).
 
 **Tests:** 220 run, 0 failed (11 skipped).
+
+## 8 Dec 2026: bulk purchase, all 5 P0 stores, run to the approval step (then stopped; nothing ordered)
+| Store | Bulk plan | Stopped at | Total | Time |
+|---|---|---|---|---|
+| Amazon | 2 × AI+ Pulse 2 in 1 order, account 1, COD | "Place your order" | ₹22,418 | 51 s |
+| Flipkart | 2 orders × 1, accounts 1 + 2, COD | "Place Order" | ₹11,197 | 15 s |
+| Reliance | 2 orders × 1, account 1, UPI | "Pay Now" | ₹99,900 | 36 s |
+| JioMart | 2 orders × 1, account 1, UPI | "Generate QR code" | ₹74,999 | 75 s |
+| Croma | 2 orders × 1, account 1, UPI | "Generate QR Code" | ₹95,079 | 66 s |
+
+Store limits seen today: JioMart "Max limit reached" for a 2nd iPhone 17 on account 1; Amazon created no 2nd identical COD order minutes after the first (use one order with a quantity).
+

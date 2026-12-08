@@ -316,11 +316,13 @@ def parse_natural_query(query: str) -> Dict[str, Any]:
                 brand_tokens.append(alias.lower())
         if target_brand == "AI+":
             brand_tokens.extend(["ai", "ai+"])
-        for bt in brand_tokens:
-            cleaned_for_model = re.sub(rf"\b{re.escape(bt)}\b", " ", cleaned_for_model, flags=re.I)
+        # longest first + lookarounds: "\bai+\b" never matches ("+" is not a word character), which left a stray
+        # "+" and searched Flipkart for "AI+ + pulse 2" (log, 7 Dec 2026)
+        for bt in sorted(set(brand_tokens), key=len, reverse=True):
+            cleaned_for_model = re.sub(rf"(?<!\w){re.escape(bt)}(?!\w)", " ", cleaned_for_model, flags=re.I)
 
     words = cleaned_for_model.split()
-    model_words = [w for w in words if w.lower() not in GENERIC_PHONE_KEYWORDS]
+    model_words = [w for w in words if w.lower() not in GENERIC_PHONE_KEYWORDS and re.search(r"\w", w)]
     if model_words:
         target_model = " ".join(model_words).strip(" -_/")
 
@@ -504,73 +506,8 @@ class FlipkartScraper:
                     "search_query": search_query,
                     "url": product_url,
                     "channel": "flipkart",
-                    "bank_offers": [
-                        {
-                            "bank": "Axis Bank",
-                            "title": "Flipkart Axis Bank Credit Card",
-                            "tag": "BEST OFFER",
-                            "discount": "5% Unlimited Cashback",
-                            "minOrder": 1000,
-                            "description": "5% Unlimited Cashback on Flipkart Axis Bank Credit Card."
-                        },
-                        {
-                            "bank": "HDFC",
-                            "title": "HDFC Bank Instant Discount",
-                            "tag": "INSTANT OFF",
-                            "discount": "Flat ₹1,500 OFF",
-                            "minOrder": 15000,
-                            "description": "Flat ₹1,500 Instant Discount on HDFC Bank Credit Card non-EMI orders."
-                        },
-                        {
-                            "bank": "SBI",
-                            "title": "SBI Credit Card EMI Discount",
-                            "tag": "EMI SPECIAL",
-                            "discount": "Flat ₹1,250 OFF",
-                            "minOrder": 10000,
-                            "description": "Flat ₹1,250 Off on SBI Credit Card EMI transactions of 6 months and above."
-                        },
-                        {
-                            "bank": "ICICI",
-                            "title": "ICICI Bank Cards Discount",
-                            "tag": "INSTANT OFF",
-                            "discount": "10% Instant Discount up to ₹1,500",
-                            "minOrder": 10000,
-                            "description": "10% Instant Discount up to ₹1,500 on ICICI Bank Credit Cards."
-                        },
-                        {
-                            "bank": "Kotak",
-                            "title": "Kotak Mahindra Bank Offer",
-                            "tag": "POPULAR",
-                            "discount": "10% Instant Discount up to ₹1,250",
-                            "minOrder": 12000,
-                            "description": "10% Instant Discount up to ₹1,250 on Kotak Bank Credit Cards."
-                        },
-                        {
-                            "bank": "IDFC FIRST",
-                            "title": "IDFC FIRST Bank Instant Off",
-                            "tag": "INSTANT OFF",
-                            "discount": "10% Instant Discount up to ₹1,000",
-                            "minOrder": 10000,
-                            "description": "10% Instant Discount up to ₹1,000 on IDFC FIRST Bank Credit Card EMI."
-                        },
-                        {
-                            "bank": "OneCard",
-                            "title": "OneCard Instant Savings",
-                            "tag": "POPULAR",
-                            "discount": "Flat ₹1,000 OFF",
-                            "minOrder": 15000,
-                            "description": "Flat ₹1,000 Instant Discount on OneCard Credit Card transactions."
-                        },
-                        {
-                            "bank": "Flipkart",
-                            "title": "Special Price Extra Discount",
-                            "tag": "DIRECT SAVINGS",
-                            "discount": "Extra ₹1,000 OFF",
-                            "minOrder": 8000,
-                            "description": "Extra ₹1,000 off on select models (discount included in online pricing)."
-                        }
-                    ],
-                    "best_bank_offer": "5% Unlimited Cashback on Flipkart Axis Bank Card",
+                    "bank_offers": None,  # never typed in: real offers are read from the product page (price_breakdown)
+                    "best_bank_offer": None,
                     "scraped_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 }
 

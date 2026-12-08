@@ -250,6 +250,6 @@ class CromaSwitchedOffTests(unittest.TestCase):
         import unified_automation as ua
         with patch.dict(os.environ, {"AUTOMATION_CHECKOUT_DISABLED": "croma"}):
             with self.assertRaises(ua.CheckoutRequestError) as ctx:
-                ua.validate_checkout_request(ua.ENGINES["croma"], "croma", {"product_name": "x", "payment_method": "cod"})
+                ua.validate_checkout_request(ua.ENGINES["croma"], "croma", {"product_name": "x", "payment_method": "upi"})
         self.assertEqual(ctx.exception.status, 409)
         self.assertIn("search and price comparison", str(ctx.exception))

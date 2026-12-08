@@ -168,6 +168,12 @@ class CromaScraper:
         all_products: List[Dict[str, Any]] = []
         seen_skus = set()
         max_allowed_pages = max(pages, 15)
+        try:  # the wider retry only looks for 'related' listings: 3 pages, not 15 (15 took > 90 s, 7 Dec 2026)
+            from product_query import in_wider_retry
+            if in_wider_retry():
+                max_allowed_pages = 3
+        except ImportError:
+            pass
         total_pages_to_fetch = max_allowed_pages
 
         page_idx = 0
@@ -299,71 +305,14 @@ class CromaScraper:
                     "discount": discount_str,
                     "in_stock": in_stock,
                     "rating": avg_rating if avg_rating > 0 else None,  # no made-up default (was 4.2)
-                    "review_count": review_count if review_count > 0 else random.randint(12, 140),
+                    "review_count": review_count if review_count > 0 else None,  # no made-up count
                     "specs": specs,
                     "image_url": img_url,
                     "url": canonical_url,
                     "pincode": pincode,
                     "city": city_label,
-                    "bank_offers": [
-                        {
-                            "bank": "Tata Neu",
-                            "title": "Tata Neu HDFC Credit Card",
-                            "tag": "BEST OFFER",
-                            "discount": "5% NeuCoins",
-                            "minOrder": 2000,
-                            "description": "5% NeuCoins on Electronics at Croma with Tata Neu Infinity HDFC Card."
-                        },
-                        {
-                            "bank": "ICICI",
-                            "title": "ICICI Bank Instant Discount",
-                            "tag": "INSTANT OFF",
-                            "discount": "Flat ₹2,000 OFF",
-                            "minOrder": 20000,
-                            "description": "Flat ₹2,000 Instant Discount on ICICI Bank Credit Card and EMI."
-                        },
-                        {
-                            "bank": "Federal Bank",
-                            "title": "Federal Bank Cards Discount",
-                            "tag": "CARD OFF",
-                            "discount": "10% Instant Discount up to ₹1,500",
-                            "minOrder": 10000,
-                            "description": "10% Instant Discount up to ₹1,500 on Federal Bank Credit/Debit Cards."
-                        },
-                        {
-                            "bank": "HDFC",
-                            "title": "HDFC Bank EMI Bonanza",
-                            "tag": "EMI SPECIAL",
-                            "discount": "Flat ₹1,500 OFF",
-                            "minOrder": 20000,
-                            "description": "Flat ₹1,500 Instant Discount on HDFC Bank Credit Card EMI transactions."
-                        },
-                        {
-                            "bank": "Axis Bank",
-                            "title": "Axis Bank Credit Card Off",
-                            "tag": "INSTANT OFF",
-                            "discount": "10% Instant Discount up to ₹1,500",
-                            "minOrder": 15000,
-                            "description": "10% Instant Discount up to ₹1,500 on Axis Bank Credit Cards."
-                        },
-                        {
-                            "bank": "SBI",
-                            "title": "SBI Card Instant Discount",
-                            "tag": "INSTANT OFF",
-                            "discount": "Flat ₹1,250 OFF",
-                            "minOrder": 15000,
-                            "description": "Flat ₹1,250 Off on SBI Credit Card transactions."
-                        },
-                        {
-                            "bank": "Croma Retail",
-                            "title": "Croma Verified Direct Savings",
-                            "tag": "RETAIL DEAL",
-                            "discount": "Flat ₹1,000 OFF",
-                            "minOrder": 12000,
-                            "description": "Flat ₹1,000 Instant Discount on prepaid checkout with all Bank Cards."
-                        }
-                    ],
-                    "best_bank_offer": "5% NeuCoins on Tata Neu HDFC Card",
+                    "bank_offers": None,  # never typed in: real offers are read from the product page (price_breakdown)
+                    "best_bank_offer": None,
                     "scraped_at": time.strftime("%Y-%m-%d %H:%M:%S")
                 }
 
@@ -372,6 +321,11 @@ class CromaScraper:
                 page_matched += 1
 
             report("scraping", step_pct + 8, f"Page {page_idx + 1}: Retained {page_matched} strictly verified models.")
+            # Croma ranks by relevance: when the first 3 pages hold no match, the rest of a loose result set
+            # (1,887 items for "ai+ pulse 2") will not either. Reading all 15 pages took > 90 s (log, 7 Dec 2026).
+            if page_idx >= 2 and not all_products:
+                report("scraping", step_pct + 8, "No match in the first 3 pages; stopping early.")
+                break
 
             page_idx += 1
             # Fast pacing between requests

@@ -320,7 +320,7 @@ def _amazon_browser_search(scraper_class, query, pages, minimum, maximum, in_sto
     import sys as _sys
     _sys.path.insert(0, str(Path(__file__).resolve().parent / "automation"))
     import price_breakdown  # shares the lock that serialises use of the store profile browsers
-    with price_breakdown._browser_lock:
+    with price_breakdown._store_lock("amazon"):
         driver = price_breakdown.profile_tab("amazon", "amazon", 1)
         try:
             scraper = scraper_class(driver=driver, config={"domain": "https://www.amazon.in"})

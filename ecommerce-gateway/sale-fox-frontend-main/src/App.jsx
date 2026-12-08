@@ -12,7 +12,7 @@ import SortDropdown from "./components/SortDropdown";
 import BankOffersAndComparisonModal from "./components/BankOffersAndComparisonModal";
 import SamsungBulkBotModal from "./components/SamsungBulkBotModal";
 import CompareEverywhere from "./components/CompareEverywhere";
-import ModelGroupGrid from "./components/ModelGroupGrid";
+import ModelGroupGrid, { relevance } from "./components/ModelGroupGrid";
 import BigSearchBar from "./components/BigSearchBar";
 import ProductInfo from "./components/ProductInfo";
 import { ALL_STORES_LABEL, SCRAPERS_CONFIG, isHiddenChannel } from "./services/scrapersConfig.js";
@@ -333,7 +333,10 @@ function matchesPlatform(product, selectedPlatform) {
         if (filters.sortBy === "price_asc") return priceA - priceB;
         if (filters.sortBy === "price_desc") return priceB - priceA;
         if (filters.sortBy === "rating_desc") return ratingB - ratingA;
-        return 0;
+        // "relevance": exact matches first, then closest to what was typed, then cheapest
+        return (a.matchType === "related") - (b.matchType === "related")
+          || relevance(b.modelName || b.name, executedQuery) - relevance(a.modelName || a.name, executedQuery)
+          || (priceA || Infinity) - (priceB || Infinity);
       });
     }
 
@@ -774,6 +777,7 @@ function matchesPlatform(product, selectedPlatform) {
                 products={filteredSearchResults}
                 onCompare={setCompareProduct}
                 onShowListings={(g) => { setListingFilterKey(g.key); setGroupByModel(false); }}
+                query={executedQuery}
               />
             ) : filteredSearchResults.length > 0 ? (
               <div className="product-grid">
@@ -904,6 +908,7 @@ function matchesPlatform(product, selectedPlatform) {
                 products={displayedProducts}
                 onCompare={setCompareProduct}
                 onShowListings={(g) => { setListingFilterKey(g.key); setGroupByModel(false); }}
+                query={executedQuery}
               />
             ) : displayedProducts.length > 0 ? (
               <div className="product-grid">

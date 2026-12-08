@@ -27,7 +27,7 @@ PAYMENT_SYSTEMS: Dict[str, BasePaymentSystem] = {
 PAYMENT_METHODS_BY_PLATFORM: Dict[str, list[str]] = {
     "amazon": ["cod", "upi", "cards", "netbanking"],
     "apple": ["cards"],
-    "croma": ["cards", "emi", "upi", "netbanking", "cod"],
+    "croma": ["cards", "emi", "upi", "netbanking"],  # no COD on Croma's payment page (observed 7 Dec 2026)
     "flipkart": ["cod", "upi", "cards", "netbanking"],
     "jiomart": ["cod", "upi", "cards"],
     "reliance": ["cod", "upi", "cards"],

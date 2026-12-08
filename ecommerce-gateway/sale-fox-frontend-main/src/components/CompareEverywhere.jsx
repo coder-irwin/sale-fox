@@ -67,7 +67,7 @@ export default function CompareEverywhere({ product, onClose, onOrder }) {
   }, [data, storage]);
   const cheapest = rows.find((r) => r.best)?.best?.price;
 
-  const loadOffers = () => {
+  const loadOffers = (refresh = false) => {
     const items = rows
       .filter((r) => r.best && OFFER_STORES.has(r.store))
       .map((r) => ({ store: r.store, url: r.best.url, price: r.best.price, title: r.best.title }));
@@ -76,7 +76,7 @@ export default function CompareEverywhere({ product, onClose, onOrder }) {
     fetch(`${UNIFIED_API_BASE}/offers/compare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ items, refresh }),
       signal: AbortSignal.timeout(180000),
     })
       .then((r) => r.json())
@@ -87,6 +87,14 @@ export default function CompareEverywhere({ product, onClose, onOrder }) {
       })
       .finally(() => setOffersLoading(false));
   };
+
+  // Start reading offers & GST as soon as the comparison is on screen (it was only on click: 60-95 s wait). The
+  // backend reads the stores in parallel and caches each listing for 15 min, so the button is usually instant.
+  const offersKey = data ? `${data.checked_at}|${storage}` : "";
+  useEffect(() => {
+    if (offersKey && rows.some((r) => r.best && OFFER_STORES.has(r.store))) loadOffers(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offersKey]);
 
   return (
     <div className="ce-overlay" onClick={onClose}>
@@ -123,7 +131,7 @@ export default function CompareEverywhere({ product, onClose, onOrder }) {
                 </button>
               ))}
               <span className="ce-spacer" />
-              <button type="button" className="ce-action" onClick={loadOffers} disabled={offersLoading}>
+              <button type="button" className="ce-action" onClick={() => loadOffers(Object.keys(offers).length > 0)} disabled={offersLoading}>
                 {offersLoading ? "Reading every offer…" : Object.keys(offers).length ? "↻ Re-read offers & GST" : "Show all bank offers & GST"}
               </button>
               <button type="button" className="ce-action ghost" onClick={() => load(true)}>↻ Refresh prices</button>

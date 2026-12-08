@@ -5,7 +5,7 @@ store's page; the Orders row only says "Cancelled" / "Cancellation requested" wh
 
 Flows (recorded live 6 Dec 2026):
 - Flipkart: order_details -> "Cancel" -> dialog "Cancel Order" -> reason (select) + comment -> CONTINUE ->
-  refund mode -> REQUEST CANCELLATION -> order page shows "Cancelled". (Run end to end on OD100000000000000004.)
+  refund mode -> REQUEST CANCELLATION -> order page shows "Cancelled". (Run end to end on OD100000000000000005.)
 - Amazon: progress-tracker/package/preship/cancel-items?orderID=… -> tick the item(s) -> reason ->
   "Request cancellation" -> Amazon confirms the request. (Page inspected live; submit not yet run.)
 """

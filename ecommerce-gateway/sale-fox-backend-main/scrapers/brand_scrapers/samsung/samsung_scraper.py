@@ -517,11 +517,11 @@ class SamsungScraper:
                 rating_raw = m.get("ratings")
                 review_cnt_raw = m.get("reviewCount")
                 try:
-                    rating = float(rating_raw) if rating_raw else round(random.uniform(4.4, 4.8), 1)
+                    rating = float(rating_raw) if rating_raw else None  # no made-up rating
                 except Exception:
                     rating = 4.6
                 try:
-                    review_count = int(review_cnt_raw) if review_cnt_raw else random.randint(45, 620)
+                    review_count = int(review_cnt_raw) if review_cnt_raw else None  # no made-up count
                 except Exception:
                     review_count = 120
 

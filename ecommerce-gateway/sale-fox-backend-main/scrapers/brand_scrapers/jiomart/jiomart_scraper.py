@@ -375,73 +375,8 @@ class JioMartScraper:
             "image_url": image_url,
             "url": product_url,
             "pincode": self.pincode,
-            "bank_offers": [
-                {
-                    "bank": "SBI",
-                    "title": "Reliance SBI PRIME Card Offer",
-                    "tag": "BEST OFFER",
-                    "discount": "5% Cashback up to ₹1,000",
-                    "minOrder": 5000,
-                    "description": "5% Cashback up to Rs. 1000 On Reliance SBI Card. T&C Apply"
-                },
-                {
-                    "bank": "SBI",
-                    "title": "Reliance SBI Card Instant Savings",
-                    "tag": "INSTANT OFF",
-                    "discount": "Flat ₹250 OFF",
-                    "minOrder": 2500,
-                    "description": "Flat ₹250 Instant Discount on Reliance SBI Credit Card swipe."
-                },
-                {
-                    "bank": "IDBI",
-                    "title": "IDBI Bank Credit Card Offer",
-                    "tag": "POPULAR",
-                    "discount": "10% Instant Discount up to ₹750",
-                    "minOrder": 3000,
-                    "description": "10% Instant Discount up to ₹750 on IDBI Bank Credit Cards."
-                },
-                {
-                    "bank": "BOB",
-                    "title": "Bank of Baroda Credit Card EMI",
-                    "tag": "EMI SPECIAL",
-                    "discount": "Flat ₹1,500 OFF",
-                    "minOrder": 15000,
-                    "description": "Flat ₹1,500 Instant Discount on Bank of Baroda Credit Card EMI (6+ months)."
-                },
-                {
-                    "bank": "ICICI",
-                    "title": "ICICI Bank Instant Discount",
-                    "tag": "INSTANT OFF",
-                    "discount": "Flat ₹1,000 OFF",
-                    "minOrder": 10000,
-                    "description": "Flat ₹1,000 Instant Discount on ICICI Bank Credit Card transactions."
-                },
-                {
-                    "bank": "Axis Bank",
-                    "title": "Axis Bank Cards Offer",
-                    "tag": "FESTIVE DEAL",
-                    "discount": "10% Instant Discount up to ₹1,250",
-                    "minOrder": 7500,
-                    "description": "10% Instant Discount up to ₹1,250 on Axis Bank Credit & Debit Cards."
-                },
-                {
-                    "bank": "Kotak",
-                    "title": "Kotak Mahindra EMI Discount",
-                    "tag": "EMI SPECIAL",
-                    "discount": "Flat ₹1,250 OFF",
-                    "minOrder": 12000,
-                    "description": "Flat ₹1,250 Instant Discount on Kotak Credit Card EMI transactions."
-                },
-                {
-                    "bank": "Federal Bank",
-                    "title": "Federal Bank Debit Card Savings",
-                    "tag": "DEBIT CARD",
-                    "discount": "Flat ₹500 OFF",
-                    "minOrder": 5000,
-                    "description": "Flat ₹500 Instant Discount on Federal Bank Debit Cards."
-                }
-            ],
-            "best_bank_offer": "5% Cashback up to ₹1,000 on Reliance SBI PRIME Card",
+            "bank_offers": None,  # never typed in: real offers are read from the product page (price_breakdown)
+            "best_bank_offer": None,
             "scraped_at": datetime.now().isoformat()
         }
 

@@ -192,12 +192,51 @@ def _stepper_buttons(driver: Any, quantity_element: Any) -> tuple[Any | None, An
     return (controls or {}).get("plus"), (controls or {}).get("minus")
 
 
+_AMAZON_ROW_JS = """
+const root = document.querySelector('#sc-active-cart') || document.querySelector('#activeCartViewForm');
+if (!root) return null;
+const rows = [...root.querySelectorAll('[data-asin]')].filter(e => e.getAttribute('data-asin') &&
+  e.querySelector("[aria-label^='Increase'], [aria-label^='Decrease'], [data-a-selector='value'], input[name='quantityBox']"));
+const seen = new Set(), unique = rows.filter(e => { const a = e.getAttribute('data-asin'); if (seen.has(a)) return false; seen.add(a); return true; });
+if (unique.length !== 1) return {count: unique.length};
+const r = unique[0];
+const box = r.querySelector("input[name='quantityBox']");
+const val = box ? box.value : ((r.querySelector("[data-a-selector='value']") || {}).innerText || r.getAttribute('data-quantity'));
+return {count: 1, value: parseInt(String(val).trim(), 10), plus: r.querySelector("button[aria-label^='Increase'], [aria-label^='Increase']")};
+"""
+
+
+def _amazon_cart_quantity(driver: Any, quantity: int) -> int | None:
+    """Amazon's cart (Dec 2026) has a '- 1 +' stepper (aria-label 'Increase quantity by one'), and a text box at 10;
+    the old <select> is gone. Press + in the active cart row until the shown value is the target."""
+    for _ in range(quantity + 4):
+        row = driver.execute_script(_AMAZON_ROW_JS)
+        if not row:
+            return None
+        if row.get("count") != 1:
+            raise BulkQuantityError(f"Amazon's active cart holds {row.get('count')} different items; it must hold only "
+                                    "this product. Checkout was stopped before payment.")
+        value = row.get("value")
+        if value == quantity:
+            return quantity
+        if value is None or value > quantity or row.get("plus") is None:
+            return None
+        try:
+            row["plus"].click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", row["plus"])
+        time.sleep(2.5)  # Amazon updates the cart asynchronously
+    return None
+
+
 def set_checkout_quantity(driver: Any, store: str, quantity: int, product_name: str = "") -> int:
     """Set and verify quantity on the current product/cart page, or fail closed."""
     if not isinstance(quantity, int) or isinstance(quantity, bool) or not 1 <= quantity <= MAX_BULK_QUANTITY:
         raise ValueError(f"quantity must be an integer from 1 to {MAX_BULK_QUANTITY}.")
 
     store_key = store.strip().lower().replace(" digital", "").replace(" ", "")
+    if store_key == "amazon" and _amazon_cart_quantity(driver, quantity) == quantity:
+        return quantity
     elements = _find_visible_quantity_elements(driver, store_key, product_name)
     if len(elements) > 1:
         raise BulkQuantityError(

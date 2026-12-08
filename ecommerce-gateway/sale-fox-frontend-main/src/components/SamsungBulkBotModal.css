@@ -1059,3 +1059,66 @@
 .bulk-units .unit-requires_review td, .bulk-units .unit-failed td { color: #fbbf24; }
 .bulk-units .unit-cancelled td { opacity: 0.6; }
 .bulk-btn.small { padding: 2px 6px; font-size: 10px; margin-right: 4px; }
+
+
+/* ---- 8 Dec 2026: professional look + whole store page visible while a checkout runs ---- */
+/* The live image used object-fit: cover, which cropped the store page; show all of it. */
+.screen-live-img {
+  object-fit: contain;
+  height: auto;
+  max-height: 70vh;
+  background: #0b1220;
+}
+.screen-display-area { background: #0b1220; }
+.screen-live-tag { animation: none; box-shadow: none; font-weight: 600; letter-spacing: 0.02em; }
+
+/* While a run is active the live view becomes the main panel: setup columns step aside. */
+.samsung-bulk-modal-container.is-running { max-width: 1440px; max-height: 96vh; }
+.is-running .samsung-bulk-body {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  max-height: calc(96vh - 80px);
+}
+.is-running .bulk-col-product { display: none; }
+.is-running .bulk-col-terminal { order: -1; }
+.is-running .bulk-col-config { max-height: calc(96vh - 130px); overflow-y: auto; }
+.is-running .screen-display-area { min-height: 56vh; }
+.is-running .screen-live-img { max-height: 64vh; }
+.is-running .final-approval-panel {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+/* Calm, consistent form controls (were browser-default white boxes) */
+.samsung-bulk-modal-container select,
+.samsung-bulk-modal-container input[type="text"],
+.samsung-bulk-modal-container input[type="number"],
+.samsung-bulk-modal-container input[type="email"],
+.samsung-bulk-modal-container input:not([type]) {
+  background: #0b1220;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.samsung-bulk-modal-container select:focus,
+.samsung-bulk-modal-container input:focus { outline: 2px solid #3b82f6; outline-offset: 1px; }
+.section-title { letter-spacing: 0.01em; font-weight: 600; }
+.samsung-bulk-modal-container { box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7); }
+
+@media (max-width: 1100px) {
+  .is-running .samsung-bulk-body { grid-template-columns: 1fr; }
+}
+
+/* Run mode: steps become one compact row and the live view takes the freed height (was a fixed 330 px box). */
+.is-running .pipeline-steps { flex-direction: row; gap: 0.4rem; }
+.is-running .pipeline-step { flex: 1 1 0; min-width: 0; padding: 0.35rem 0.5rem; }
+.is-running .pipeline-step .step-desc { display: none; }
+.is-running .pipeline-step .step-title { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-running .bulk-col-terminal > .bulk-section-card:first-child { padding: 0.75rem 1rem; }
+.is-running .bulk-col-terminal > .bulk-section-card:first-child .section-title { margin-bottom: 0.4rem; font-size: 13px; }
+.is-running .terminal-card { height: auto; min-height: 0; }
+.is-running .desktop-screen-viewport { min-height: 62vh; }
+.is-running .screen-img-wrapper { align-items: flex-start; }

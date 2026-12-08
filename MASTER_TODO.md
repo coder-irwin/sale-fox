@@ -73,6 +73,10 @@ Each status change is recorded in `docs/DEVELOPMENT_LOG.md`.
 | D5 | Bulk | Duplicate-order prevention (idempotency key per unit, persisted) | COMPLETED | P0 | E-DB | Restart mid-batch never re-orders a placed unit | M | ✔ idempotency key per unit + order-log reconciliation; restart recovery (7 Dec)
 | D6 | Bulk | Progress counters + per-order log in UI | COMPLETED | P1 | D1 | Placed / failed / remaining shown live | S | ✔ per-unit state table with counters and review buttons (7 Dec)
 
+| D7 | Bulk | Per-store bulk verified live to the approval step (8 Dec 2026, nothing ordered) | VERIFIED COMPLETE | P0 | D1 | each P0 store pauses at its final step with the total | M | ✔ Amazon 2 units/1 order ₹22,418 (51 s) · Flipkart IDs 1+2 'Place Order' ₹11,197 (15 s) · Reliance 'Pay Now' ₹99,900 (36 s) · JioMart 'Generate QR code' ₹74,999 (75 s) · Croma 'Generate QR Code' ₹95,079 (66 s) |
+| D8 | Bulk | UPI orders pause the bulk for payment (Resume = next order) instead of failing | VERIFIED COMPLETE | P0 | D1 | QR on screen → job 'paused' with message; Resume continues | S | ✔ live on JioMart + unit test (8 Dec) |
+| D9 | Bulk | Multi-account bulk beyond 1 account on Amazon / JioMart / Reliance / Croma | BLOCKED BY EXTERNAL REQUIREMENT | P0 | IDs | see EXTERNAL_REQUIREMENTS.md #1–3 | – | Flipkart 5 IDs ready; others 1 ID each |
+
 ## E. Price-drop alerts (PRD 3.4)
 
 | ID | Module | Task | Current Status | Priority | Dependencies | Acceptance Criteria | Cx |

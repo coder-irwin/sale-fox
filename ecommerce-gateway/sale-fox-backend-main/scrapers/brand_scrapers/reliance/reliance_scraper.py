@@ -506,65 +506,8 @@ class RelianceScraper:
             "image_url": image_url,
             "url": product_url,
             "pincode": self.pincode,
-            "bank_offers": [
-                {
-                    "bank": "OneCard",
-                    "title": "OneCard Instant Cashback",
-                    "tag": "BEST OFFER",
-                    "discount": "Flat ₹1,500 OFF",
-                    "minOrder": 15000,
-                    "description": "Flat ₹1,500 Instant Discount on OneCard Credit Card full swipe or EMI."
-                },
-                {
-                    "bank": "ICICI",
-                    "title": "ICICI Bank Credit Card Discount",
-                    "tag": "INSTANT OFF",
-                    "discount": "Flat ₹2,000 OFF",
-                    "minOrder": 20000,
-                    "description": "Flat ₹2,000 Instant Discount on ICICI Bank Credit Card and EMI transactions."
-                },
-                {
-                    "bank": "HDFC",
-                    "title": "HDFC Bank EasyEMI Offer",
-                    "tag": "NO COST EMI",
-                    "discount": "Flat ₹1,250 OFF",
-                    "minOrder": 12000,
-                    "description": "Flat ₹1,250 Instant Discount + Up to 6 Months No Cost EMI on HDFC Cards."
-                },
-                {
-                    "bank": "Reliance One",
-                    "title": "Reliance One Loyalty Rewards",
-                    "tag": "REWARDS",
-                    "discount": "Up to 500 Points",
-                    "minOrder": 5000,
-                    "description": "Earn up to 500 bonus Reliance One Loyalty points redeemable across Reliance retail."
-                },
-                {
-                    "bank": "SBI",
-                    "title": "SBI Card Mega EMI Savings",
-                    "tag": "EMI SPECIAL",
-                    "discount": "Flat ₹1,500 OFF",
-                    "minOrder": 25000,
-                    "description": "Flat ₹1,500 Instant Discount on SBI Credit Card EMI on orders above ₹25,000."
-                },
-                {
-                    "bank": "Kotak",
-                    "title": "Kotak Bank Instant Off",
-                    "tag": "INSTANT OFF",
-                    "discount": "Flat ₹1,000 OFF",
-                    "minOrder": 15000,
-                    "description": "Flat ₹1,000 Instant Discount on Kotak Bank Credit Card swipe."
-                },
-                {
-                    "bank": "Axis Bank",
-                    "title": "Axis Bank EMI Savings",
-                    "tag": "EMI SPECIAL",
-                    "discount": "7.5% Instant Discount up to ₹2,000",
-                    "minOrder": 15000,
-                    "description": "7.5% Instant Discount up to ₹2,000 on Axis Bank Credit Card EMI."
-                }
-            ],
-            "best_bank_offer": "Flat ₹2,000 OFF on ICICI Bank Cards",
+            "bank_offers": None,  # never typed in: real offers are read from the product page (price_breakdown)
+            "best_bank_offer": None,
             "scraped_at": datetime.now().isoformat()
         }
 

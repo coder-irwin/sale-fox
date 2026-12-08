@@ -153,6 +153,18 @@ class AmazonPaymentSystem(BasePaymentSystem):
             extra_keywords=["order placed, thank you", "thank you for your order"],
             timeout=15,
         )
+        try:
+            after_text = driver.find_element(By.TAG_NAME, "body").text
+        except Exception:
+            after_text = ""
+        if re.search(r"already ordered|duplicate order|already placed (an|this) order|recently ordered", after_text, re.I):
+            engine.log("Amazon shows a duplicate-order warning after 'Place your order' (same item ordered recently).", "WARNING")
+        on_thank_you = "thankyou" in (driver.current_url or "").lower() or bool(
+            re.search(r"order placed,? thank you|thank you, your order has been placed", after_text, re.I))
+        if confirmed and not on_thank_you:
+            # an order-number-shaped text on some other page (e.g. a warning naming an earlier order) is not proof
+            engine.log("No Amazon thank-you page after 'Place your order': not treating this as a new order.", "WARNING")
+            confirmed = False
         if confirmed:
             # The thank-you page holds other 3-7-7 numbers: take the ID from Your Orders (verified live 6 Dec).
             order_id = self._latest_order_id(driver, product_name) or None

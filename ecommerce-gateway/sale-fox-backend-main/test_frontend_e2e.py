@@ -73,7 +73,7 @@ class DashboardE2E(unittest.TestCase):
                                     "delivery_address": "FLAT 1, DEMO ROAD, SAMPLE NAGAR, New Delhi, 110001",
                                     "product_name": f"Seed product {i:02d}", "quantity": 1, "payment_method": "cod",
                                     "status": "Confirmed" if i % 5 == 0 else "Stopped",
-                                    "order_id": f"OD1000000000000005{i:02d}" if i % 5 == 0 else "",
+                                    "order_id": f"OD1000000000000006{i:02d}" if i % 5 == 0 else "",
                                     "recorded_at": f"2026-12-0{1 + i % 6} 10:{i:02d}:00", "total_amount": 900 + i, "unit_price": 900 + i})
         import price_watch
         price_watch.add_watch("flipkart", "https://www.flipkart.com/vivo-t4-lite/p/itm1?pid=MOB1", "vivo T4 Lite 5G", 14999,

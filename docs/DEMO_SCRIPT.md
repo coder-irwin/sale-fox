@@ -51,8 +51,8 @@ Everything below was run live on 6 Dec 2026. Total time: about 15 minutes.
 - **Orders page:** every run appears here, including failures and stops, with the store's Order ID. Tick **Placed orders only** to hide test runs.
 - **Tracking (live):** read from the store's own My Orders page every 3 h, or on **Refresh tracking**.
 - **Cancel order → Confirm cancel:** the bot cancels on the store and reads the result back.
-  - Shown on 6 Dec: Flipkart OD100000000000000006 → "Cancelled".
-  - Amazon 404-0000000-0000002 → "Cancellation requested" at first (Amazon was preparing the shipment), then "Cancelled" once Amazon confirmed. Tracking updated the row by itself.
+  - Shown on 6 Dec: Flipkart OD100000000000000007 → "Cancelled".
+  - Amazon 404-0000000-0000003 → "Cancellation requested" at first (Amazon was preparing the shipment), then "Cancelled" once Amazon confirmed. Tracking updated the row by itself.
 
 ## Accounts
 | Store | Account | Login | OTP |

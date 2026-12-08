@@ -16,7 +16,7 @@ Every step below was run live in the app's real Chrome profiles. Screenshots are
 | Store | Search & prices | Checkout (COD) | Login | Tracking / cancel | GST invoice |
 |---|---|---|---|---|---|
 | **Flipkart** | ✅ | ✅ real orders placed (and cancelled); reaches Place Order on every run | ✅ ID 1 = 80******45 (SMS OTP); ID 2 = rediffmail, **OTP read from the inbox automatically** | ✅ / ✅ | ✅ ID 2 (Client Co, Delhi address): GSTIN 07QQQQQ0002Q1ZZ applied on phones; earbuds not GST-eligible |
-| **Amazon** | ✅ | ✅ real order placed (404-0000000-0000002, later cancelled); reaches "Place your order" | ✅ 80******45 | ✅ / ✅ (request → Amazon confirms) | 🟡 needs Amazon Business |
+| **Amazon** | ✅ | ✅ real order placed (404-0000000-0000003, later cancelled); reaches "Place your order" | ✅ 80******45 | ✅ / ✅ (request → Amazon confirms) | 🟡 needs Amazon Business |
 | **JioMart** | ✅ | ⛔ **COD not available** (online payment only); run reaches the payment page and stops | ✅ 80******45 | – | – |
 | **Reliance Digital** | ✅ phones, via the Reliance browser profile (plain requests get 403) | ⛔ **COD not available**; reaches the payment page and stops | ✅ 80******45 | – | – |
 | **Croma** | ✅ | ⛔ switched off: Croma refuses automated logins | – | – | – |

@@ -5,7 +5,31 @@ import { useMemo } from "react";
 const inr = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const gb = (g) => (g >= 1024 ? `${g / 1024} TB` : `${g} GB`);
 
-export default function ModelGroupGrid({ products, onCompare, onShowListings }) {
+// How close a product is to what was typed (8 Dec 2026: for "iPhone 15", Redmi 15 / OPPO Reno 15 were listed above
+// iPhone 16 / 17 because related products were sorted by price). Higher = more relevant.
+const WORD = /[a-z]+\+?|\d+/g;
+export function relevance(name, query) {
+  const n = (name || "").toLowerCase();
+  const q = (query || "").toLowerCase();
+  if (!q) return 0;
+  const qWords = q.match(WORD) || [];
+  const nWords = new Set(n.match(WORD) || []);
+  const qText = qWords.filter((w) => !/^\d+$/.test(w));
+  const qNums = qWords.filter((w) => /^\d+$/.test(w)).map(Number);
+  const nNums = [...nWords].filter((w) => /^\d+$/.test(w)).map(Number);
+  let score = 0;
+  const textHits = qText.filter((w) => nWords.has(w) || n.includes(w)).length;
+  if (qText.length) score += 60 * (textHits / qText.length); // same series / brand words ("iphone", "galaxy s")
+  if (qNums.length && nNums.length) {
+    const gap = Math.min(...qNums.map((a) => Math.min(...nNums.map((b) => Math.abs(a - b)))));
+    score += Math.max(0, 20 - 5 * gap); // 15 -> 15 best, 16 next, 18 less
+  }
+  // extra words the user did not type ("pro", "note", "e") cost a little, so the plain model comes first
+  const extra = [...nWords].filter((w) => !/^\d+$/.test(w) && !qWords.includes(w) && w.length > 0).length;
+  return score - 2 * extra;
+}
+
+export default function ModelGroupGrid({ products, onCompare, onShowListings, query = "" }) {
   const groups = useMemo(() => {
     const map = new Map();
     for (const p of products) {
@@ -23,10 +47,12 @@ export default function ModelGroupGrid({ products, onCompare, onShowListings }) 
           colours: new Set(g.items.map((p) => p.colour).filter(Boolean)).size,
           sizes: [...new Set(g.items.map((p) => p.storageGB).filter(Boolean))].sort((a, b) => a - b),
           related: g.items.every((p) => p.matchType === "related"),
+          score: relevance(g.name, query),
         };
       })
-      .sort((a, b) => a.related - b.related || b.stores.length - a.stores.length || (a.cheapest.priceNum || 0) - (b.cheapest.priceNum || 0));
-  }, [products]);
+      .sort((a, b) => a.related - b.related || b.score - a.score || b.stores.length - a.stores.length
+        || (a.cheapest.priceNum || 0) - (b.cheapest.priceNum || 0));
+  }, [products, query]);
 
   return (
     <div className="product-grid">

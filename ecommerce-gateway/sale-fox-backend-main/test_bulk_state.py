@@ -39,7 +39,7 @@ class Runner:
         engine.state["error"] = detail if status == "error" else None
         engine.state["notification"] = {"reason": detail}
         if log_confirmed:
-            order_log.append_order({"store": "Flipkart", "status": "Confirmed", "batch": tag, "order_id": "OD100000000000000004"})
+            order_log.append_order({"store": "Flipkart", "status": "Confirmed", "batch": tag, "order_id": "OD100000000000000005"})
         return status
 
 
@@ -118,6 +118,31 @@ class StateMachineTests(unittest.TestCase):
         batch["_pause"].clear()
         t.join(5)
         self.assertEqual((batch["status"], len(run.calls)), ("completed", 2))
+
+    def test_upi_order_pauses_bulk_until_resumed(self):
+        # 8 Dec 2026: a UPI order (QR on screen) ended the whole bulk as "failed". Now the bulk waits for Resume.
+        batch, reqs = make(total=2)
+        run = Runner(self.engine, [("awaiting_upi_qr", True, "UPI QR is on screen", False),
+                                   ("awaiting_upi_qr", True, "UPI QR is on screen", False)])
+        t = threading.Thread(target=bulk_runner.run_batch, args=(self.engine, "flipkart", batch, reqs),
+                             kwargs={"run_order": run, "sleep": lambda s: __import__("time").sleep(0.01)})
+        t.start()
+        for _ in range(500):
+            if batch["status"] == "paused":
+                break
+            __import__("time").sleep(0.01)
+        self.assertEqual(batch["status"], "paused")
+        self.assertIn("payment step", batch["message"])
+        self.assertEqual(len(run.calls), 1)
+        batch["_pause"].clear()  # the person paid and pressed Resume
+        for _ in range(500):
+            if len(run.calls) == 2 and batch["status"] == "paused":
+                break
+            __import__("time").sleep(0.01)
+        self.assertEqual(len(run.calls), 2)
+        batch["_stop"].set()
+        t.join(5)
+        self.assertEqual([u["status"] for u in bulk_runner.items(batch["id"])], ["SUBMITTED", "SUBMITTED"])
 
     def test_cancel_marks_remaining_units_cancelled(self):
         batch, reqs = make(3)

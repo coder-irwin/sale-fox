@@ -16,9 +16,9 @@ Every ✅ below was run live today on the real stores. Each one stopped at the f
 ## Real orders (placed with approval, tracked, cancelled from the dashboard)
 | Order | Placed | Cancelled | Verified on |
 |---|---|---|---|
-| Flipkart OD100000000000000004 | ✅ | ✅ | Flipkart My Orders: "Cancelled" |
-| Flipkart OD100000000000000006 | ✅ ₹1,653 COD | ✅ from the dashboard | Flipkart: "Cancelled Today, Dec 06" |
-| Amazon 404-0000000-0000002 | ✅ ₹913 COD | ✅ requested from the dashboard, then confirmed by Amazon | Amazon Your Orders: "Cancelled" (tracking updated the row itself) |
+| Flipkart OD100000000000000005 | ✅ | ✅ | Flipkart My Orders: "Cancelled" |
+| Flipkart OD100000000000000007 | ✅ ₹1,653 COD | ✅ from the dashboard | Flipkart: "Cancelled Today, Dec 06" |
+| Amazon 404-0000000-0000003 | ✅ ₹913 COD | ✅ requested from the dashboard, then confirmed by Amazon | Amazon Your Orders: "Cancelled" (tracking updated the row itself) |
 
 ## Accounts
 | Account | Login | OTP | Delivery address | GST |

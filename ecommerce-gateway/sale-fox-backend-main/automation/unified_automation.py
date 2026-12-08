@@ -507,6 +507,22 @@ class AutomationEngine:
         status: str | None = None,
     ):
         """Set final state and emit a minimal local notification."""
+        if success and status is None:
+            # A "confirmed" result must carry a NEW order number. On 7 Dec 2026 Amazon accepted the click but created
+            # no order (2nd / 3rd identical COD order within minutes), and the bot reported the earlier order's ID
+            # twice as "confirmed". An ID that is already in the order log is never a new confirmation.
+            try:
+                from order_log import extract_order_id, read_orders
+                oid = extract_order_id(reason)
+                if oid and any(r.get("order_id") == oid for r in read_orders()):
+                    self.log(f"Order ID {oid} belongs to an EARLIER order: the store did not confirm a new order "
+                             "(it may have shown a duplicate-order warning). Check the store's Your Orders page.", "WARNING")
+                    success, status = False, "awaiting_confirmation"
+                    status_title = "Not confirmed - no new order seen"
+                    reason = (f"The store showed the earlier order {oid}, not a new one. Nothing new is confirmed; "
+                              "check Your Orders before trying again.")
+            except Exception as exc:  # noqa: BLE001 - the check must never break the result itself
+                logger.warning("duplicate order-ID check failed: %s", exc)
         notification_sent, notification_message = dispatch_order_email(
             self.brand, product_name, status_title, reason, card_last4
         )
@@ -536,6 +552,59 @@ class AutomationEngine:
         )
 
 
+_AMAZON_ACTIVE_ROWS_JS = """
+const root = document.querySelector('#sc-active-cart') || document.querySelector('#activeCartViewForm');
+if (!root) return [];
+const seen = new Set(), out = [];
+for (const e of root.querySelectorAll('[data-asin]')) {
+  const asin = e.getAttribute('data-asin');
+  if (!asin || seen.has(asin) || e.closest('#sc-saved-cart')) continue;
+  // after a delete Amazon leaves "<item> was removed from Shopping Cart" with the same data-asin: not an item
+  if (!e.querySelector("input[name^='submit.delete'], [data-feature-id='item-delete-button'], input[name='quantityBox'], [data-a-selector='value'], select[name='quantity']")) continue;
+  seen.add(asin);
+  out.push(e);
+}
+return out;
+"""
+
+
+def _amazon_active_cart_items(driver) -> list:
+    try:
+        return driver.execute_script(_AMAZON_ACTIVE_ROWS_JS) or []
+    except Exception:
+        return []
+
+
+def _amazon_empty_active_cart(driver, engine: AutomationEngine) -> int:
+    """Delete every item in Amazon's active cart (not 'Saved for later', not other carts). Returns the count."""
+    removed = 0
+    for _ in range(12):
+        rows = _amazon_active_cart_items(driver)
+        if not rows:
+            break
+        row = rows[0]
+        try:
+            title = (row.find_element(By.CSS_SELECTOR, ".sc-product-title, .a-truncate-full").text or "").strip()
+        except Exception:
+            title = (row.get_attribute("data-asin") or "item")
+        controls = row.find_elements(By.CSS_SELECTOR, "input[value='Delete'], [data-feature-id='item-delete-button'] input, "
+                                                      "input[name^='submit.delete'], [data-action='delete'] input, [aria-label^='Delete']")
+        controls = [c for c in controls if c.is_displayed()]
+        if not controls:
+            raise RuntimeError(f"Amazon cart item '{title[:60]}' has no Delete control. Nothing was ordered.")
+        engine.log(f"Removing from the Amazon cart (not part of this order): {title[:80]}", "WARNING")
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", controls[0])
+        try:
+            controls[0].click()
+        except Exception:
+            driver.execute_script("arguments[0].click();", controls[0])
+        removed += 1
+        time.sleep(2.5)
+        driver.get("https://www.amazon.in/gp/cart/view.html")  # fresh page: Amazon re-renders rows after a delete
+        time.sleep(3)
+    return removed
+
+
 def continue_from_bulk_cart(driver, engine: AutomationEngine, brand_name: str) -> None:
     """Advance from a verified cart quantity to the store's checkout flow."""
     checkout_labels = {
@@ -549,6 +618,20 @@ def continue_from_bulk_cart(driver, engine: AutomationEngine, brand_name: str) -
     }.get(brand_name, ())
     if not checkout_labels:
         raise ValueError(f"Bulk cart checkout is not configured for {brand_name}.")
+    if brand_name == "Amazon":
+        # The cart page can hold two carts: the main one ("Proceed to Buy" = input proceedToRetailCheckout) and an
+        # Amazon Now / quick-delivery cart ("Proceed to Buy Now Items" = proceedToALMCheckout-*). Only the main cart.
+        for _ in range(20):
+            main = [b for b in driver.find_elements(By.CSS_SELECTOR, "input[name='proceedToRetailCheckout']") if b.is_displayed()]
+            if main:
+                driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", main[0])
+                try:
+                    main[0].click()
+                except Exception:
+                    driver.execute_script("arguments[0].click();", main[0])
+                engine.log("Clicked Amazon 'Proceed to Buy' (main cart only).", "SUCCESS")
+                return
+            time.sleep(0.5)
 
     text = "translate(normalize-space(string(.)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
     value = "translate(normalize-space(@value), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
@@ -2146,6 +2229,12 @@ def _submit_store_otp(driver, engine, brand_name: str, code: str) -> None:
 def _wait_for_store_login(driver, engine, brand_name: str, account: int, timeout_s: int = 0) -> None:
     """Hand the login to the user in the live window (Amazon asks for a password; we never type passwords).
     Resumes on its own once the store no longer shows a login form."""
+    if os.environ.get("AUTOMATION_BROWSER_MODE", "").lower() == "background" and not getattr(engine, "show_browser", False):
+        # The window is headless here: nobody can type a password into it. Waiting 15 min helped no one
+        # (Amazon account 2 in a bulk run, 7 Dec 2026). Stop at once and say which account needs a sign-in.
+        raise RuntimeError(f"{brand_name} account {account} is not signed in, and this run's browser is hidden. "
+                           f"Sign in to {brand_name} account {account} once in a visible window, then run again. "
+                           "Nothing was ordered.")
     with engine.lock:
         engine.state["status"] = "awaiting_otp"
         engine.state["otp_required"] = True
@@ -2272,7 +2361,12 @@ def run_generic_store_pipeline(
                             " | //span[contains(@class, 'delete') or contains(@class, 'remove')]"
                             " | //div[contains(@class, 'delete-btn') or @aria-label='Remove from Cart' or @aria-label='Remove']")
             removed = 0
-            for _ in range(10):
+            if brand_name == "Amazon":
+                # Only the ACTIVE cart is checked out. "Saved for later" (e.g. a TV the owner parked there) and the other
+                # carts under "All Carts" must never be touched: the generic cleaner matched their Delete links, looped
+                # and failed every bulk run with "2 item(s) still in it" (observed 7 Dec 2026).
+                removed = _amazon_empty_active_cart(driver, engine)
+            for _ in range(0 if brand_name == "Amazon" else 10):
                 try:
                     removes = driver.find_elements(By.XPATH, remove_xpath)
                     vis = [b for b in removes if b.is_displayed() and "wishlist" not in (b.text or "").lower()]
@@ -2327,8 +2421,11 @@ def run_generic_store_pipeline(
             # Never claim a clean cart without checking: cart checkout would order whatever is left.
             driver.get(cart_url)
             time.sleep(4)
-            left = [b for b in driver.find_elements(By.XPATH, remove_xpath) if b.is_displayed() and "wishlist" not in (b.text or "").lower()]
-            left += [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
+            if brand_name == "Amazon":
+                left = _amazon_active_cart_items(driver)
+            else:
+                left = [b for b in driver.find_elements(By.XPATH, remove_xpath) if b.is_displayed() and "wishlist" not in (b.text or "").lower()]
+                left += [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
             if left:
                 raise RuntimeError(f"Could not empty the {brand_name} cart ({len(left)} item(s) still in it). "
                                    "Nothing was ordered; remove them in the store's cart and try again.")
@@ -3044,6 +3141,10 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
             f"(max {units_per_order}/order, profiles {accounts}).",
             "START",
         )
+        if brand_key == "amazon" and len(order_reqs) > len(set(accounts)):
+            # 7 Dec 2026: repeat identical COD orders on one Amazon account were silently not created
+            engine.log("Amazon: several orders on the same profile. Amazon may not create repeat identical orders; "
+                       f"one order of up to {MAX_BULK_QUANTITY} units per profile is safer.", "WARNING")
         threading.Thread(
             target=bulk_runner.run_batch, args=(engine, brand_key, batch, order_reqs), daemon=True,
         ).start()

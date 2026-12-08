@@ -126,7 +126,16 @@ class ReliancePaymentSystem(BasePaymentSystem):
                 time.sleep(1)
             if not selected:
                 raise RuntimeError("The JioOnePay page did not show a UPI / QR option. Nothing was paid.")
-            engine.log("Selected 'Pay via QR Code' on JioOnePay. Generate the QR and pay in your UPI app.", "SUCCESS")
+            engine.log("Selected 'Pay via QR Code' on JioOnePay.", "SUCCESS")
+            time.sleep(1.5)
+            if gateway.generate_qr(driver, engine):  # already approved at "Pay Now": no second pause
+                with engine.lock:
+                    engine.state["status"] = "awaiting_upi_qr"
+                    engine.state["upi_qr_active"] = True
+                engine.finish_flow(success=True, status_title="Awaiting UPI payment",
+                                   reason="Reliance Digital: UPI QR is on screen (live view). Scan and pay it in a UPI app.",
+                                   card_last4="UPI", product_name=product_name, status="awaiting_upi_qr")
+                return True
             with engine.lock:
                 engine.state["status"] = "awaiting_upi_qr"
                 engine.state["upi_qr_active"] = True
