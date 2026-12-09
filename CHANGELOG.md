@@ -1,4 +1,10 @@
 # Changelog
+## 2026-12-09 (night) — Phase 0: Account Setup page
+- New sidebar page **Account Setup** (first-run): store accounts with per-store guides, live GSTIN check, Sign in in the
+  profile's window with automatic signed-in detection, Check; cards (last 4 + where saved); payment defaults; email +
+  test; review with progress. Search bar hidden on this page.
+- Signed-in detection verified live both ways on all 5 stores. `tools/apply_setup.py` uses the same validation.
+- Tests: 315 backend + 24 browser (incl. a full new-install setup run).
 ## 2026-12-09 (evening) — Plug-and-play client setup, saved cards, returns, test-session runner
 - One client setup file + `tools/apply_setup.py` (validate, readiness grid, back up, write accounts / cards / email).
 - Cards "both, saved first" on all 5 stores: saved card by last 4; CVV / OTP by the person (or CVV from the owner's

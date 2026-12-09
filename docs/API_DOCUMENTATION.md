@@ -39,6 +39,13 @@ decorators in the code (`python3 tools/gen_api_doc.py`); request fields are the 
 | POST | `/api/price-watch/check` | `check_price_watches` | app.py |
 | GET | `/api/price-alerts` | `list_price_alerts` | app.py |
 | POST | `/api/price-alerts/read` | `read_price_alerts` | app.py |
+| GET | `/api/setup/overview` | `setup_overview_route` | app.py |
+| PUT | `/api/setup/profiles/<store>` | `setup_profiles_route` | app.py |
+| PUT | `/api/setup/cards` | `setup_cards_route` | app.py |
+| PUT | `/api/setup/defaults` | `setup_defaults_route` | app.py |
+| PUT | `/api/setup/email` | `setup_email_route` | app.py |
+| POST | `/api/setup/signin` | `setup_signin_route` | app.py |
+| POST | `/api/setup/signin/check` | `setup_signin_check_route` | app.py |
 | GET | `/api/setup/status` | `setup_status_route` — What the app has loaded from the client setup (tools/apply_setup.py): profiles, GST, saved cards, email. | app.py |
 | POST | `/api/notifications/test` | `notification_test_route` | app.py |
 | GET | `/api/store-health` | `store_health_route` | app.py |

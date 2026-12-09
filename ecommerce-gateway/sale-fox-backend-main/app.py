@@ -509,6 +509,81 @@ def read_price_alerts():
     return jsonify({"marked_read": price_watch.mark_alerts_read()})
 
 
+# ---------------- Phase 0: account setup from the dashboard (account_setup.py) ----------------
+def _setup_call(fn, *args, **kwargs):
+    import account_setup
+    try:
+        return jsonify(fn(*args, **kwargs)), 200
+    except account_setup.SetupError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+
+@app.get("/api/setup/overview")
+def setup_overview_route():
+    import account_setup
+    return _setup_call(account_setup.overview)
+
+
+@app.put("/api/setup/profiles/<store>")
+def setup_profiles_route(store):
+    import account_setup
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("profiles"), list):
+        return jsonify({"error": "Send {profiles: [...]}."}), 400
+    return _setup_call(account_setup.save_profiles, store.lower(), data["profiles"])
+
+
+@app.put("/api/setup/cards")
+def setup_cards_route():
+    import account_setup
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("cards"), list):
+        return jsonify({"error": "Send {cards: [...]}."}), 400
+    return _setup_call(account_setup.save_cards, data["cards"])
+
+
+@app.put("/api/setup/defaults")
+def setup_defaults_route():
+    import account_setup
+    data = request.get_json(silent=True) or {}
+    return _setup_call(account_setup.save_defaults, data.get("netbanking_bank", ""), data.get("upi_id", ""))
+
+
+@app.put("/api/setup/email")
+def setup_email_route():
+    import account_setup
+    d = request.get_json(silent=True) or {}
+    return _setup_call(account_setup.save_email, d.get("notify_to"), d.get("smtp_host"), d.get("smtp_port"),
+                       d.get("smtp_user"), d.get("smtp_app_password", ""))
+
+
+@app.post("/api/setup/signin")
+def setup_signin_route():
+    import account_setup
+    d = request.get_json(silent=True) or {}
+    try:
+        account = int(d.get("account", 1))
+    except (TypeError, ValueError):
+        return jsonify({"error": "account must be a number."}), 400
+    page = str(d.get("page") or "")
+    store = str(d.get("store", "")).lower()
+    url = (account_setup.GUIDES.get(store, {}).get("cards_url") or "") if page == "cards" else ""
+    return _setup_call(account_setup.open_signin, store, account, url)
+
+
+@app.post("/api/setup/signin/check")
+def setup_signin_check_route():
+    import account_setup
+    d = request.get_json(silent=True) or {}
+    try:
+        account = int(d.get("account", 1))
+    except (TypeError, ValueError):
+        return jsonify({"error": "account must be a number."}), 400
+    return _setup_call(account_setup.check_signin, str(d.get("store", "")).lower(), account)
+
+
 @app.get("/api/setup/status")
 def setup_status_route():
     """What the app has loaded from the client setup (tools/apply_setup.py): profiles, GST, saved cards, email.

@@ -46,6 +46,7 @@ SENSITIVE_LIMITS = [  # (path fragment, max requests, per seconds)
     ("/orders/return", 10, 60),
     ("/import-cards", 5, 60),
     ("/notifications/test", 3, 60),
+    ("/setup/signin", 20, 60),
     ("/offers/gst-check", 10, 60),
     ("/compare-everywhere", 30, 60),
     ("/login", 10, 300),

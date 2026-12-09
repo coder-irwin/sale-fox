@@ -52,3 +52,4 @@ analysis/observe_2026-12-07/croma_payment_observe.json
 tools/client_setup.json
 **/cards.local.json
 **/*.bak-*
+**/data/signin_status.json

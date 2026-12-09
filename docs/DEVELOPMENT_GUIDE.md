@@ -34,7 +34,18 @@ cd ecommerce-gateway/sale-fox-backend-main
 FRONTEND_DIR=../sale-fox-frontend-main SALEFOX_E2E=1 .venv/bin/python -m unittest test_frontend_e2e   # real UI in headless Chrome, mocked stores
 ```
 
-## Client setup (plug and play, 9 Dec 2026)
+## Phase 0: Account Setup page (in the dashboard)
+Sidebar → **Account Setup** (opens by itself once on a new install with no accounts). Five steps:
+1. **Store accounts:** per store a short guide (sign-in method, GST, cards, COD, tips), up to 5 profiles (name, login
+   ID, GSTIN + business name checked while typing, Amazon Business), **Sign in** (the profile's window opens on the
+   second screen at the store's page; the person types password / OTP; the badge turns green by itself) and **Check**.
+2. **Cards:** name + last 4 + tick on which store profiles it is saved; "Open … saved cards" for Amazon / Flipkart.
+3. **Payment defaults:** net-banking bank, UPI ID. 4. **Email alerts:** SMTP + Send test email. 5. **Review.**
+Backend `account_setup.py`, `/api/setup/*`. Signed-in detection (each store's orders page) checked live on 9 Dec:
+12 signed-in profiles on 5 stores read signed in; an empty browser reads signed out on all 5 (Reliance by its header
+"Login" vs "User").
+
+## Client setup from a file (plug and play, 9 Dec 2026)
 1. `cp tools/client_setup.example.json tools/client_setup.json` (never committed / published) and fill in: login IDs,
    GSTIN + business name per profile, `amazon_business`, cards as **label + last 4 + which store profiles have the card
    saved**, default net-banking bank, UPI ID (optional), email (SMTP app password).

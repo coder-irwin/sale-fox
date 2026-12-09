@@ -22,6 +22,9 @@ if E2E:
     os.environ.update({"SALEFOX_DB": str(TMP / "e2e.sqlite3"), "PRICE_WATCH_DIR": str(TMP / "watch"), "PORT": str(PORT),
                        "SALEFOX_API_TOKEN": "e2e-token", "SALEFOX_RATE_LIMIT": "0"})
     os.environ.pop("AUTOMATION_ORDERS_LOG", None)
+    # a configured profile, so the dashboard does not open Account Setup on first run (no accounts.json on CI)
+    (TMP / "accounts.json").write_text('{"flipkart": [{"account": 1, "email": "e2e@example.com"}]}', encoding="utf-8")
+    os.environ["AUTOMATION_ACCOUNTS_FILE"] = str(TMP / "accounts.json")
 
 BASE = f"http://127.0.0.1:{PORT}"
 

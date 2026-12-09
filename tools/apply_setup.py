@@ -29,8 +29,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "ecommerce-gateway" / "sale-fox-backend-main"
 sys.path.insert(0, str(BACKEND / "automation"))
+sys.path.insert(0, str(BACKEND))
 
-from accounts import EMAIL_RE, MAX_ACCOUNTS, PHONE_RE, is_valid_gst, normalize_gst  # noqa: E402
+from accounts import EMAIL_RE, MAX_ACCOUNTS  # noqa: E402
+from account_setup import validate_profiles  # noqa: E402  (same rules as the dashboard's Account Setup page)
 
 STORES = ("amazon", "flipkart", "jiomart", "croma", "reliance")
 STORE_NAMES = {"amazon": "Amazon", "flipkart": "Flipkart", "jiomart": "JioMart", "croma": "Croma", "reliance": "Reliance"}
@@ -83,41 +85,9 @@ def validate(setup: dict) -> tuple[dict, list[str], list[str]]:
         if key not in STORES:
             errors.append(f"accounts: unknown store '{store}' (use {', '.join(STORES)}).")
             continue
-        seen, rows = set(), []
-        for i, e in enumerate(entries or []):
-            where = f"accounts.{key}[{i}]"
-            if not isinstance(e, dict):
-                errors.append(f"{where} must be an object.")
-                continue
-            try:
-                n = int(e.get("account", i + 1))
-            except (TypeError, ValueError):
-                errors.append(f"{where}: account must be a number 1-{MAX_ACCOUNTS}.")
-                continue
-            if not 1 <= n <= MAX_ACCOUNTS:
-                errors.append(f"{where}: account must be 1-{MAX_ACCOUNTS}.")
-                continue
-            if n in seen:
-                errors.append(f"{where}: profile {n} is listed twice.")
-                continue
-            seen.add(n)
-            login = str(e.get("login") or e.get("email") or "").strip()
-            if login and not (EMAIL_RE.match(login) or PHONE_RE.match(re.sub(r"[\s-]", "", login))):
-                errors.append(f"{where}: login '{login}' must be an email or a 10-digit mobile number.")
-            if not login:
-                warnings.append(f"{STORE_NAMES[key]} profile {n}: no login ID (the store's browser profile must already be signed in).")
-            gst = normalize_gst(e.get("gstin") or e.get("gst_number"))
-            name = str(e.get("business_name") or e.get("gst_business_name") or "").strip()
-            if gst and not is_valid_gst(gst):
-                errors.append(f"{where}: GSTIN '{gst}' is not valid (format or check digit).")
-            if gst and not name:
-                warnings.append(f"{STORE_NAMES[key]} profile {n}: GSTIN without business name (Flipkart asks for it; stores check it).")
-            biz = bool(e.get("amazon_business"))
-            if key == "amazon" and gst and not biz:
-                warnings.append(f"Amazon profile {n}: a GSTIN is set but amazon_business is false; Amazon gives GST "
-                                "invoices only on Amazon Business accounts.")
-            rows.append({"account": n, "label": str(e.get("label") or f"{STORE_NAMES[key]} ID {n}").strip(),
-                         "email": login, "gst_number": gst, "gst_business_name": name, "amazon_business": biz})
+        rows, errs, warns = validate_profiles(key, entries or [])
+        errors += [f"accounts.{key}: {e}" for e in errs]
+        warnings += warns
         if rows:  # an empty list means "leave this store as it is"
             clean["accounts"][key] = sorted(rows, key=lambda r: r["account"])
 

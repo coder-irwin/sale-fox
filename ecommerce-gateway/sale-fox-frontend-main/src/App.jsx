@@ -8,6 +8,8 @@ import OrdersPage from "./components/OrdersPage";
 import StoreHealthPage from "./components/StoreHealthPage";
 import { listPriceAlerts } from "./services/priceWatchService";
 import SetupStatusCard from "./components/SetupStatusCard";
+import SetupPage from "./components/SetupPage";
+import { UNIFIED_API_BASE } from "./services/scrapersConfig";
 import ScraperDropdown from "./components/ScraperDropdown";
 import SortDropdown from "./components/SortDropdown";
 import BankOffersAndComparisonModal from "./components/BankOffersAndComparisonModal";
@@ -51,6 +53,19 @@ function getAutomationStoreId(value) {
 
 function App() {
   const [activeTab, setActiveTab] = useState("All Products");
+  // Phase 0: a new install without any store account opens Account Setup first (9 Dec 2026).
+  useEffect(() => {
+    fetch(`${UNIFIED_API_BASE}/setup/overview`, { signal: AbortSignal.timeout(10000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        // once per browser, so a person who wants to look around first is not sent back every time
+        if (d && d.progress && d.progress.profiles === 0 && !localStorage.getItem("salefox_setup_prompted")) {
+          localStorage.setItem("salefox_setup_prompted", "1");
+          setActiveTab("Setup");
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Search & Filter State
@@ -513,33 +528,35 @@ function matchesPlatform(product, selectedPlatform) {
           </div>
         )}
 
-        {/* Big Hero Search Bar with unified API scraper monitor */}
-        <BigSearchBar
-          searchQuery={searchQuery}
-          onSearchChange={(val) => {
-            setSearchQuery(val);
-            if (!val.trim()) setExecutedQuery("");
-          }}
-          onSearchSubmit={handleSearchSubmit}
-          scraperStatuses={scraperStatuses}
-          isScrapingLive={isScrapingLive}
-          selectedPlatform={selectedPlatform}
-          onSelectPlatform={(storeName) => {
-            setSelectedPlatform(storeName);
-            setActiveTab("All Products");
-            setActiveProductPage(null);
-          }}
-          storeCounts={{
-            all: pillPool.length,
-            jiomart: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("jiomart")).length,
-            reliance: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("reliance")).length,
-            flipkart: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("flipkart")).length,
-            amazon: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("amazon")).length,
-            croma: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("croma")).length,
-            samsung: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("samsung")).length,
-            xiaomi: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("xiaomi")).length,
-          }}
-        />
+        {/* Big Hero Search Bar with unified API scraper monitor (hidden on Account Setup: one task at a time) */}
+        {activeTab !== "Setup" && (
+          <BigSearchBar
+            searchQuery={searchQuery}
+            onSearchChange={(val) => {
+              setSearchQuery(val);
+              if (!val.trim()) setExecutedQuery("");
+            }}
+            onSearchSubmit={handleSearchSubmit}
+            scraperStatuses={scraperStatuses}
+            isScrapingLive={isScrapingLive}
+            selectedPlatform={selectedPlatform}
+            onSelectPlatform={(storeName) => {
+              setSelectedPlatform(storeName);
+              setActiveTab("All Products");
+              setActiveProductPage(null);
+            }}
+            storeCounts={{
+              all: pillPool.length,
+              jiomart: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("jiomart")).length,
+              reliance: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("reliance")).length,
+              flipkart: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("flipkart")).length,
+              amazon: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("amazon")).length,
+              croma: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("croma")).length,
+              samsung: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("samsung")).length,
+              xiaomi: pillPool.filter((p) => (p.channel || "").toLowerCase().includes("xiaomi")).length,
+            }}
+          />
+        )}
 
         {/* Global Smart Filter Toolbar (visible on demand or during search) */}
         {isFilterOpen && (
@@ -1380,6 +1397,7 @@ function matchesPlatform(product, selectedPlatform) {
           <WishlistPage onExploreProducts={() => setActiveTab("All Products")} />
         )}
 
+        {activeTab === "Setup" && <SetupPage onDone={() => setActiveTab("Dashboard")} />}
         {activeTab === "Orders" && <OrdersPage />}
 
         {activeTab === "Store Health" && <StoreHealthPage />}
