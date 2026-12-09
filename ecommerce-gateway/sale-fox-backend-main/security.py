@@ -145,6 +145,10 @@ def install(app) -> None:
             return jsonify({"error": "Host not allowed."}), 421
         path = request.path
         origin = request.headers.get("Origin")
+        # 9 Dec 2026 (client over the tunnel): pages are served with Referrer-Policy: no-referrer, so the browser
+        # sends the sign-in form with "Origin: null". /login needs the token anyway; accept that one case only.
+        if origin == "null" and path == "/login" and request.method == "POST":
+            origin = None
         if origin and origin.rstrip("/") not in allowed_origins():
             return jsonify({"error": "Cross-origin request refused."}), 403
         if request.method == "POST" and rate_limited(path, request.remote_addr or "?"):

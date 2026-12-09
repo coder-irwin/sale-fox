@@ -12,6 +12,7 @@
 - Apple / official-store pages: one retry on a timeout. Dashboard: "Session expired — Reload" instead of polling
   price alerts with an expired session every minute.
 - Remote access: `tools/share_tunnel.sh` (Cloudflare quick tunnel + sign-in mode). Tests: 266 backend, 11 UI.
+- Sign-in over the tunnel: browsers send the login form with `Origin: null` (pages use `Referrer-Policy: no-referrer`), which was refused (403); accepted for POST /login only (token still required). The tunnel uses http2: QUIC dropped 47 times in 20 min on this network, http2 had 0 errors.
 ## 2026-12-09 (morning) — Follow-up fixes after the recording
 - Dashboard cancel now covers JioMart and Croma (flows done live on 9 Dec), plus Flipkart / Amazon; Flipkart steps wait for each screen; every cancel retries once with a fresh browser.
 - JioMart tracking reads new JM… orders via the shipment detail page (all 3 test orders tracked as Cancelled).

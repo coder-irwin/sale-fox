@@ -87,6 +87,16 @@ class CrossSiteTests(unittest.TestCase):
         self.assertNotEqual(r.headers.get("Access-Control-Allow-Origin"), "https://evil.example")
         self.assertNotEqual(r.headers.get("Access-Control-Allow-Origin"), "*")
 
+    def test_login_form_with_origin_null_is_accepted_but_nothing_else(self):
+        # browsers send "Origin: null" for the sign-in form because pages use Referrer-Policy: no-referrer
+        r = raw().post("/login", base_url=BASE, data={"token": TOKEN}, headers={"Origin": "null"})
+        self.assertEqual(r.status_code, 302)
+        r = raw().post("/login", base_url=BASE, data={"token": "wrong"}, headers={"Origin": "null"})
+        self.assertEqual(r.status_code, 401)
+        r = raw().post("/api/automation/flipkart/start", base_url=BASE, json={},
+                       headers={"X-SaleFox-Token": TOKEN, "Origin": "null"})
+        self.assertEqual(r.status_code, 403)
+
     def test_dns_rebinding_host_refused(self):
         r = raw().get("/", base_url="http://attacker.example:5077")
         self.assertEqual(r.status_code, 421)

@@ -58,7 +58,7 @@ It starts a Cloudflare quick tunnel (`https://<words>.trycloudflare.com`, new on
 the app with `SALEFOX_REQUIRE_LOGIN=1` and that host / origin allowed. Everyone, this Mac included, signs in at
 `/login` with the API token (share it privately). Checked: no sign-in → `/login`; API 401; wrong token 401; signed
 in → dashboard and API 200. Stop: Ctrl+C, `./tools/run_app.sh`, then rotate the token (`security.py rotate`).
-Limits: whoever signs in can approve real orders; bank / card pages open on this Mac's second screen (UPI QR and
+The tunnel runs over http2 (QUIC dropped repeatedly on this network). Limits: whoever signs in can approve real orders; bank / card pages open on this Mac's second screen (UPI QR and
 COD work remotely); the Mac must stay awake and online.
 
 **Permanent hosting:**

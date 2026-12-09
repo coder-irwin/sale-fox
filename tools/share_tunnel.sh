@@ -19,7 +19,7 @@ fi
 command -v cloudflared >/dev/null || { echo "cloudflared is not installed (brew install cloudflared)." >&2; exit 1; }
 mkdir -p "$ROOT/logs"
 : > "$ROOT/logs/tunnel.log"
-cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >> "$ROOT/logs/tunnel.log" 2>&1 &
+cloudflared tunnel --no-autoupdate --protocol http2 --url "http://127.0.0.1:$PORT" >> "$ROOT/logs/tunnel.log" 2>&1 &
 TUNNEL_PID=$!
 trap 'kill $TUNNEL_PID 2>/dev/null || true' EXIT
 URL=""
