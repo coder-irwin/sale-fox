@@ -9,6 +9,7 @@
 | O4 | Reliance | Reliance's GST check answered "Something went wrong" (HTTP 500) for every GSTIN on 8–9 Dec; no GST invoice for some products (iPhone 17) | GST orders stop before payment; retry later |
 | O5 | Amazon | GST invoices need Amazon Business | client to provide an Amazon Business login |
 | O6 | Accounts | Reliance has 1 profile; Amazon 2 (bulk rotation limited there) | Reliance account 2 (OTP), more Amazon accounts (one mobile number each) |
+| O8 | Cards / returns | Saved-card pickers on JioMart / Croma / Reliance and the stores' return pages not yet seen live (no saved client card, no delivered order) | client test session; first delivered order |
 | O7 | Dashboard cancel | JioMart / Croma cancel buttons verified on already-cancelled orders and by hand on the stores; not yet clicked on a fresh order from the dashboard | next real order |
 | O8 | Offers | Apple card cashback is in a pop-up (not read); JioMart's multi-bank offer shows only signed out; Mi lists one "from" price per model | read pop-up / signed-out page / variant prices |
 | O9 | Brand stores | Samsung, Apple, vivo ordering code exists, no accounts; OPPO, Mi compare only | client accounts |

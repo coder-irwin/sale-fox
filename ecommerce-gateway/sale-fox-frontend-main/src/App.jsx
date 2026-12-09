@@ -7,6 +7,7 @@ import WishlistPage from "./components/WishlistPage";
 import OrdersPage from "./components/OrdersPage";
 import StoreHealthPage from "./components/StoreHealthPage";
 import { listPriceAlerts } from "./services/priceWatchService";
+import SetupStatusCard from "./components/SetupStatusCard";
 import ScraperDropdown from "./components/ScraperDropdown";
 import SortDropdown from "./components/SortDropdown";
 import BankOffersAndComparisonModal from "./components/BankOffersAndComparisonModal";
@@ -1410,6 +1411,7 @@ function matchesPlatform(product, selectedPlatform) {
                 See live store status
               </button>
             </div>
+            <SetupStatusCard />
           </main>
         )}
           </>

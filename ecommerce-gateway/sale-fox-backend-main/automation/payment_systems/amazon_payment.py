@@ -16,7 +16,8 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select
 
-from .base_payment import BasePaymentSystem, get_configured_card, stop_if_card_check
+from .base_payment import (BasePaymentSystem, card_has_full_details, card_last4, card_not_saved_error,
+                           get_configured_card, stop_if_card_check, wait_for_person_cvv)
 
 logger = logging.getLogger("AmazonPaymentSystem")
 
@@ -289,16 +290,21 @@ class AmazonPaymentSystem(BasePaymentSystem):
     def _pay_card(self, driver, engine, product_name: str, card_index: int, custom_card) -> bool:
         card = get_configured_card(engine, card_index, custom_card)
         number = "".join(char for char in str(card.get("number", "")) if char.isdigit())
-        last4 = number[-4:]
+        last4 = card_last4(card)
         expiry = str(card.get("expiry", "")).strip()
         cvv = str(card.get("cvv", "")).strip()
         holder = str(card.get("name") or card.get("holder") or "").strip()
-        if len(number) < 12 or not expiry or not cvv:
-            raise ValueError("The selected card is missing its number, expiry, or CVV.")
+        check_mode = bool((getattr(engine, "run_context", None) or {}).get("card_form_check"))
+        if len(last4) != 4:
+            raise ValueError("The selected card has no last 4 digits.")
 
         engine.log(f"Opening Amazon cards for the selected card ending in {last4}.", "ACTION")
-        if not (getattr(engine, "run_context", None) or {}).get("card_form_check") and self._select_saved_card(driver, last4):
+        saved = not check_mode and self._select_saved_card(driver, last4)
+        if saved:
             engine.log(f"Chose the saved Amazon card ending in {last4}.", "SUCCESS")
+        elif not check_mode and not card_has_full_details(card):
+            account = (getattr(engine, "run_context", None) or {}).get("account", "?")
+            raise card_not_saved_error("Amazon", last4, account)
         else:
             self._click_label(driver, "credit or debit card")
             time.sleep(0.8)
@@ -320,7 +326,14 @@ class AmazonPaymentSystem(BasePaymentSystem):
             engine.log("Clicked Continue on the add-card popup.", "SUCCESS")
             time.sleep(1.0)
 
-        self._confirm_card_cvv(driver, engine, last4, cvv)
+        if cvv:
+            self._confirm_card_cvv(driver, engine, last4, cvv)
+        else:  # saved card, no CVV on the laptop: the person types it
+            self._select_saved_card(driver, last4)
+            wait_for_person_cvv(driver, engine, last4, "Amazon", length_fn=lambda d: self._cvv_field_length(d, last4))
+            if not self._click_use_payment_method(driver, engine):
+                raise RuntimeError("Use this payment method stayed unavailable after the CVV was entered.")
+            engine.log("Clicked Use this payment method.", "SUCCESS")
         self._confirm_billing_address(driver, engine)
         placed = False
         for _attempt in range(8):
@@ -923,6 +936,44 @@ class AmazonPaymentSystem(BasePaymentSystem):
             except Exception:
                 continue
         return None
+
+    def _cvv_field_length(self, driver, last4: str) -> int:
+        """Characters in this card's CVV field (iframe or page); the value itself is never read."""
+        length_js = "return (arguments[0].value || '').length;"
+        try:
+            driver.switch_to.default_content()
+        except Exception:
+            return 0
+        iframe = self._cvv_iframe(driver, last4)
+        if iframe is not None:
+            try:
+                driver.switch_to.frame(iframe)
+                field = self._first_cvv_input(driver)
+                if field is None:
+                    nested = driver.find_elements(By.CSS_SELECTOR, "iframe")
+                    if nested:
+                        driver.switch_to.frame(nested[0])
+                        field = self._first_cvv_input(driver)
+                if field is not None:
+                    return int(driver.execute_script(length_js, field) or 0)
+            except Exception:
+                pass
+            finally:
+                try:
+                    driver.switch_to.default_content()
+                except Exception:
+                    pass
+        found = [0]
+
+        def visit(current) -> bool:
+            field = self._cvv_input(current, last4)
+            if field is None:
+                return False
+            found[0] = int(current.execute_script(length_js, field) or 0)
+            return True
+
+        self._visit_documents(driver, visit)
+        return found[0]
 
     def _cvv_input(self, driver, last4: str):
         try:

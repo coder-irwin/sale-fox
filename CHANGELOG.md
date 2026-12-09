@@ -1,4 +1,13 @@
 # Changelog
+## 2026-12-09 (evening) — Plug-and-play client setup, saved cards, returns, test-session runner
+- One client setup file + `tools/apply_setup.py` (validate, readiness grid, back up, write accounts / cards / email).
+- Cards "both, saved first" on all 5 stores: saved card by last 4; CVV / OTP by the person (or CVV from the owner's
+  local file); clear "not saved on this account" stop; card PIN / password typing removed.
+- Settings → Client setup (what is loaded, masked) + Send test email; order window prefilled with the default bank /
+  UPI ID; `GET /api/setup/status`, `POST /api/notifications/test`, `POST /api/orders/return`.
+- Return order button for delivered orders (opens the order in the profile's window; person completes).
+- `tools/test_session.py`: guided store × method session with an automatic report; `share_tunnel.sh` keeps the link
+  when the app restarts. Tests: 302 backend + 23 browser.
 ## 2026-12-09 (afternoon) — Client demo follow-up: bulk quantity, Amazon repeat COD, remote access
 - Amazon: a repeat COD order of the same item on the same account was switched by Amazon to the saved card
   ("Pay with credit card **0009"): now reported as such (never clicked); a real Amazon COD bulk with more than one

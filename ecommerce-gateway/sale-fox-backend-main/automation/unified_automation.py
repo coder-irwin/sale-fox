@@ -50,7 +50,7 @@ from payment_systems import (
 )
 from bulk_quantity import MAX_BULK_QUANTITY, set_checkout_quantity
 from order_log import STATUS_LABELS, append_order, extract_order_id
-from accounts import account_for, gst_registry, is_valid_gst, normalize_gst, profiles_for
+from accounts import account_for, gst_registry, is_valid_gst, normalize_gst, profiles_for, setup_defaults
 import review_guard
 import chrome_session
 
@@ -190,6 +190,7 @@ class AutomationEngine:
             "brand": self.brand,
             "cards": [
                 {
+                    "index": index,
                     "label": str(card.get("label") or f"Card {index + 1}"),
                     "brand": str(card.get("brand") or "Card"),
                     "last4": str(card.get("last4") or "")[-4:],
@@ -202,6 +203,8 @@ class AutomationEngine:
             "accounts": profiles_for(self.store_key),
             # Known GST registrations (accounts.json "_gst_registry") for the checkout's GST picker.
             "gst_registry": [{"gstin": gstin, "name": name} for gstin, name in gst_registry().items()],
+            # Client setup defaults (tools/apply_setup.py): prefilled in the order window, still editable.
+            "defaults": setup_defaults(),
             "payment_methods": PAYMENT_METHODS_BY_PLATFORM.get(
                 self.brand.lower().replace(" digital", "").replace(" ", ""),
                 [],

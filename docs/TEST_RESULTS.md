@@ -3,11 +3,11 @@
 ## Automated
 | Suite | Command | Result |
 |---|---|---|
-| Backend unit / API / UI-logic | `.venv/bin/python -m unittest discover -p "test_*.py"` | **266 tests, OK** (12 skipped: live-store and browser tests that need `SALEFOX_LIVE_TESTS` / `SALEFOX_E2E`) |
-| Dashboard end to end (real built UI, headless Chrome, mocked stores) | `FRONTEND_DIR=../sale-fox-frontend-main SALEFOX_E2E=1 .venv/bin/python -m unittest test_frontend_e2e` | **11 / 11 OK** in 16 s |
+| Backend unit / API / UI-logic | `.venv/bin/python -m unittest discover -p "test_*.py"` | **302 tests, OK** (12 skipped: live-store and browser tests that need `SALEFOX_LIVE_TESTS` / `SALEFOX_E2E`) |
+| Dashboard end to end (real built UI, headless Chrome, mocked stores) | `FRONTEND_DIR=../sale-fox-frontend-main SALEFOX_E2E=1 .venv/bin/python -m unittest test_frontend_e2e` | **11 / 11 OK** in 16 s; saved-card browser tests 4 / 4 OK |
 | GitHub CI (published sanitized copy) | `.github/workflows/ci.yml` | **success**: backend, frontend lint + build, Docker build, secrets guard |
 
-Tests per file (backend run): test_hardening 19, test_security 18, test_price_watch 16, test_module4 22,
+Tests per file (backend run): test_hardening 19, test_security 19, test_apply_setup 16, test_saved_cards 8 (+4 browser), test_order_returns 4, test_test_session 3, test_price_watch 16, test_module4 22,
 test_bulk_state 14, test_app 14, test_product_query 13, test_bugfixes 13, test_review_guard 12, test_accounts 12,
 test_upi_watch 11, test_orders 11, test_bulk 11, test_frontend_e2e 11 (skipped here), test_product_details 10,
 test_official_stores 9, test_order_tracking 8, test_compare_everywhere 8, test_store_health 7,

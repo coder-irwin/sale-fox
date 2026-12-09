@@ -51,6 +51,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [confirmCancel, setConfirmCancel] = useState("");  // order_id waiting for 'Confirm cancel'
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [onlyReal, setOnlyReal] = useState(false);  // hide test runs (stopped / failed / no Order ID)
   const [store, setStore] = useState("all");
@@ -195,6 +196,7 @@ export default function OrdersPage() {
       )}
 
       {error && <div className="orders-error">{error}</div>}
+      {notice && <div className="orders-notice" role="status" style={{ padding: "8px 12px", background: "#ecfdf5", color: "#065f46", borderRadius: 6, margin: "8px 0" }}>{notice}</div>}
 
       <div className="orders-table-wrap">
         <table className="orders-table">
@@ -258,6 +260,26 @@ export default function OrdersPage() {
                           {o.cancel_state?.state === "error" ? <><br /><small style={{ color: "#b91c1c" }}>{o.cancel_state.message}</small></> : null}
                           <br />
                           <a href={MANAGE_URLS[o.store]} target="_blank" rel="noopener noreferrer">Open {o.store} orders ↗</a>
+                        </span>
+                      ) : o.order_id && /\bdelivered\b/i.test(`${o.tracking_stage} ${o.status}`) && !/not delivered|undelivered/i.test(`${o.tracking_stage} ${o.status}`) ? (
+                        <span>
+                          <button
+                            type="button"
+                            className="orders-btn"
+                            title={`Opens ${o.store} order ${o.order_id} in profile ${o.account}'s window on the second screen; choose item, reason and pickup there`}
+                            onClick={async () => {
+                              const res = await fetch(`${UNIFIED_API_BASE}/orders/return`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ recorded_at: o.recorded_at, store: o.store }),
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              setError(res.ok ? "" : data.error || "Could not open the return page.");
+                              if (res.ok) setNotice(`Return page for ${o.order_id} opened on the second screen: finish the return there.`);
+                            }}
+                          >
+                            Return order
+                          </button>
                         </span>
                       ) : MANAGE_URLS[o.store] && ["Confirmed", "Awaiting confirmation"].includes(o.status) ? (
                         <a href={MANAGE_URLS[o.store]} target="_blank" rel="noopener noreferrer"

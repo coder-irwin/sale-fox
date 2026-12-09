@@ -61,6 +61,16 @@ code comments). "Final step" = the click the approval guard holds until a person
 - No COD on low-value items; one account set up (second pending an OTP).
 - Tracking from `/c/order/tracking` ("Order ID" blocks); dashboard cancel not built.
 
+## Cards on all 5 stores ("both, saved first", 9 Dec 2026)
+- The card is chosen by its last 4 digits: Amazon / Flipkart own saved-card pickers; JioMart, Reliance (JioOnePay) and
+  Croma (Juspay frame) `select_saved_card_generic` (masked number "•••• 1234", "XXXX 1234", "ending in 1234").
+- Saved card + CVV in the local file → typed; otherwise the app hands over: "Type the CVV … in the window" and waits
+  up to 5 min (only the field's length is read).
+- Not saved → full details from `cards.local.json` if the owner put them there, else it stops ("save the card on this
+  store account once"), nothing ordered. Card PINs / passwords are never typed (Flipkart's PIN fill removed).
+- Saved-card pickers on JioMart / Croma / Reliance are tested on local pages shaped like theirs; live once the client's
+  card is saved there.
+
 ## Brand stores
 Samsung, Apple, vivo: search/compare and checkout code exist (`run_generic_store_pipeline` / `run_apple_pipeline`),
 no store accounts configured. OPPO and Mi: search/compare only.

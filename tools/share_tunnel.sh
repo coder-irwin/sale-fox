@@ -31,4 +31,13 @@ done
 [[ -n "$URL" ]] || { echo "No tunnel address after 40 s; see logs/tunnel.log" >&2; exit 1; }
 HOSTNAME="${URL#https://}"
 echo "Sharing at: $URL  (sign in with the API token; Ctrl+C stops sharing)"
-SALEFOX_REQUIRE_LOGIN=1 SALEFOX_ALLOWED_HOSTS="$HOSTNAME" SALEFOX_ALLOWED_ORIGINS="$URL" "$ROOT/tools/run_app.sh"
+echo "$URL" > "$ROOT/logs/tunnel_url.txt"
+# The app may be restarted (to load new code / setup) without losing this address: stop only the app process
+# (kill the "app.py" python; check nothing is running first) and it starts again here with the same settings.
+# Ctrl+C stops both the app and the tunnel.
+trap 'kill $TUNNEL_PID 2>/dev/null || true; exit 0' INT TERM
+while kill -0 "$TUNNEL_PID" 2>/dev/null; do
+  SALEFOX_REQUIRE_LOGIN=1 SALEFOX_ALLOWED_HOSTS="$HOSTNAME" SALEFOX_ALLOWED_ORIGINS="$URL" "$ROOT/tools/run_app.sh" || true
+  echo "App stopped at $(date +%H:%M:%S); starting it again on $URL in 3 s (Ctrl+C to end sharing)."
+  sleep 3
+done

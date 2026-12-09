@@ -218,7 +218,7 @@ def verify(emails, phones, secrets, public=False):
         for s in secrets:
             if s in t:
                 problems.append(f"{f.relative_to(MIRROR)}: credential-like value {s[:2]}***")
-        if f.name in {"creds.txt", "accounts.json", "api_token", "mail.env", "order_plan.json", ".env"} or ".sqlite3" in f.name:
+        if f.name in {"creds.txt", "accounts.json", "api_token", "mail.env", "order_plan.json", ".env", "cards.local.json", "client_setup.json"} or ".sqlite3" in f.name:
             problems.append(f"{f.relative_to(MIRROR)}: secret/data file")
     if problems:
         sys.exit("SANITIZE CHECK FAILED:\n  " + "\n  ".join(sorted(set(problems))))

@@ -34,6 +34,24 @@ cd ecommerce-gateway/sale-fox-backend-main
 FRONTEND_DIR=../sale-fox-frontend-main SALEFOX_E2E=1 .venv/bin/python -m unittest test_frontend_e2e   # real UI in headless Chrome, mocked stores
 ```
 
+## Client setup (plug and play, 9 Dec 2026)
+1. `cp tools/client_setup.example.json tools/client_setup.json` (never committed / published) and fill in: login IDs,
+   GSTIN + business name per profile, `amazon_business`, cards as **label + last 4 + which store profiles have the card
+   saved**, default net-banking bank, UPI ID (optional), email (SMTP app password).
+2. `.venv/bin/python tools/apply_setup.py --check` → errors / warnings + a store × method readiness grid; full card
+   numbers, CVV, PIN, OTP and passwords are refused in this file.
+3. `.venv/bin/python tools/apply_setup.py` → backs up and writes `accounts.json`, `cards.local.json` (0600; test cards
+   kept), `tools/mail.env` (0600). Restart the app. Settings → **Client setup** shows what was loaded and has
+   **Send test email**.
+4. Optional, owner only: full card details (number, expiry, CVV) added by hand to `cards.local.json` let the app type
+   a card that is not saved on a store ("both, saved first").
+
+## Client test session
+`.venv/bin/python tools/test_session.py --plan` lists the steps built from the loaded setup (per store: UPI QR, each
+saved card, net banking with the default bank, a GST order where a profile has a GSTIN; Amazon GST only with Amazon
+Business). Without `--plan` it runs them one by one, asking before each; a person approves each order on the
+dashboard and pays (QR / bank / OTP). Report: `analysis/test_session_<time>.md` + `.json`.
+
 ## Live checks without ordering
 - `python3 tools/checkout_to_pause.py <store> <account> <url> <method> "<name>"` — one run to the approval pause, then
   Stop (`EXTRA='{"rehearsal": true, "bank_name": "HDFC Bank", "card_form_check": true}'`).

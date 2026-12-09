@@ -15,7 +15,8 @@ from typing import Dict, Any, Optional
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from .base_payment import BasePaymentSystem, get_configured_card, stop_if_card_check
+from .base_payment import (BasePaymentSystem, card_has_full_details, card_last4, card_not_saved_error,
+                           cvv_length_anywhere, get_configured_card, stop_if_card_check, wait_for_person_cvv)
 
 logger = logging.getLogger("FlipkartPaymentSystem")
 
@@ -291,9 +292,9 @@ class FlipkartPaymentSystem(BasePaymentSystem):
         expiry = str(card.get("expiry", "")).strip()
         cvv = str(card.get("cvv", "")).strip()
         holder = str(card.get("name") or card.get("holder") or "").strip()
-        if len(number) < 12 or not expiry or not cvv:
-            raise ValueError("The selected card is missing its number, expiry, or CVV.")
-        last4 = number[-4:]
+        last4 = card_last4(card)
+        if len(last4) != 4:
+            raise ValueError("The selected card has no last 4 digits.")
         brand = card.get("brand") or "card"
 
         engine.log(
@@ -330,14 +331,29 @@ class FlipkartPaymentSystem(BasePaymentSystem):
         if self._select_saved_card(driver, last4):
             used_saved_card = True
             engine.log(f"Chose the saved Flipkart card ending in {last4}.", "SUCCESS")
-            cvv_entered = False
-            for _ in range(6):
-                if self._fill_cvv(driver, cvv, required=False):
-                    cvv_entered = True
-                    break
-                time.sleep(0.4)
-            if not cvv_entered:
-                engine.log("Flipkart did not ask for a CVV after the saved card was selected.", "INFO")
+            if cvv:
+                cvv_entered = False
+                for _ in range(6):
+                    if self._fill_cvv(driver, cvv, required=False):
+                        cvv_entered = True
+                        break
+                    time.sleep(0.4)
+                if not cvv_entered:
+                    engine.log("Flipkart did not ask for a CVV after the saved card was selected.", "INFO")
+            else:  # no CVV on the laptop: the person types it when Flipkart asks for one
+                asks = False
+                for _ in range(3):  # give Flipkart a moment to show the CVV box
+                    time.sleep(0.8)
+                    if cvv_length_anywhere(driver) >= 0:
+                        asks = True
+                        break
+                if asks:
+                    wait_for_person_cvv(driver, engine, last4, "Flipkart")
+                else:
+                    engine.log("Flipkart did not ask for a CVV after the saved card was selected.", "INFO")
+        elif not card_has_full_details(card):
+            account = (getattr(engine, "run_context", None) or {}).get("account", "?")
+            raise card_not_saved_error("Flipkart", last4, account)
         else:
             engine.log(
                 f"No saved Flipkart card ends in {last4}. Entering that card.",
@@ -900,7 +916,8 @@ class FlipkartPaymentSystem(BasePaymentSystem):
         return False
 
     def _fill_card_pin_if_present(self, driver, card: Dict[str, Any]) -> None:
-        secret = str(card.get("password") or card.get("pin") or "").strip()
+        # 9 Dec 2026: card PINs / passwords are never typed by the app (the person types them in the window).
+        secret = ""
         if not secret:
             return
         try:

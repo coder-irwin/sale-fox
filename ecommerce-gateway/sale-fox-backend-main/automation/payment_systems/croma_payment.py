@@ -22,7 +22,8 @@ from typing import Dict, Any, Optional
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
 
-from .base_payment import BasePaymentSystem, bank_names, get_configured_card, stop_if_card_check
+from .base_payment import (_CVV_LEN_JS, _SAVED_CARD_JS, BasePaymentSystem, bank_names, card_has_full_details, card_last4,
+                           card_not_saved_error, get_configured_card, stop_if_card_check, wait_for_person_cvv)
 
 logger = logging.getLogger("CromaPaymentSystem")
 
@@ -223,8 +224,9 @@ class CromaPaymentSystem(BasePaymentSystem):
             # ---------------- Cards / EMI ----------------
             if p_meth in {"cards", "card", "credit_debit"} or "card" in p_meth or "emi" in p_meth:
                 card = get_configured_card(engine, card_index, custom_card)
-                number = card["number"].replace(" ", "")
-                last4 = number[-4:]
+                number = str(card.get("number", "")).replace(" ", "")
+                last4 = card_last4(card)
+                check_mode = bool((getattr(engine, "run_context", None) or {}).get("card_form_check"))
                 if "emi" in p_meth:
                     self._select_tab(driver, "emi")
                     engine.log("Croma EMI on Cards opened: choose the bank and plan in the live view.", "HANDOFF")
@@ -234,11 +236,26 @@ class CromaPaymentSystem(BasePaymentSystem):
                     return True
                 self._select_tab(driver, "cards")
                 stop_if_card_check(driver, engine, "Croma")  # card check mode ends here: nothing typed
-                if not self._fill(driver, r"card number", number):
-                    raise RuntimeError("Croma's card number field was not found. Nothing was ordered.")
-                self._fill(driver, r"MM\s*/\s*YY", card["expiry"])
-                self._fill(driver, r"CVV", card["cvv"])
-                engine.log(f"Card ending in {last4} filled on Croma.", "SUCCESS")
+                time.sleep(1.0)
+                saved = driver.execute_script(_SAVED_CARD_JS, last4)  # inside the Juspay frame we are already in
+                if saved is not None:
+                    driver.execute_script("arguments[0].scrollIntoView({block: 'center'}); arguments[0].click();", saved)
+                    engine.log(f"Chose the saved Croma card ending in {last4}.", "SUCCESS")
+                    time.sleep(1.0)
+                    if card.get("cvv"):
+                        self._fill(driver, r"CVV", str(card["cvv"]))
+                        engine.log(f"Entered the CVV for the card ending in {last4} (from the local cards file).", "SUCCESS")
+                    else:
+                        wait_for_person_cvv(driver, engine, last4, "Croma",
+                                            length_fn=lambda d: int(d.execute_script(_CVV_LEN_JS) or 0))
+                elif not card_has_full_details(card):
+                    raise card_not_saved_error("Croma", last4, (getattr(engine, "run_context", None) or {}).get("account", "?"))
+                else:
+                    if not self._fill(driver, r"card number", number):
+                        raise RuntimeError("Croma's card number field was not found. Nothing was ordered.")
+                    self._fill(driver, r"MM\s*/\s*YY", card["expiry"])
+                    self._fill(driver, r"CVV", card["cvv"])
+                    engine.log(f"Card ending in {last4} filled on Croma.", "SUCCESS")
                 pay = self._visible_leaf(driver, "Place Order & Pay")
                 if not pay:
                     raise RuntimeError("Croma's 'Place Order & Pay' control was not found. Nothing was ordered.")

@@ -27,6 +27,9 @@ if [[ -f "$ROOT/tools/mail.env" ]]; then set -a; source "$ROOT/tools/mail.env"; 
 
 mkdir -p "$ROOT/logs"
 # Croma checkout is on since 8 Dec 2026 (live-verified to its approval step); set AUTOMATION_CHECKOUT_DISABLED=croma to switch it off.
+# Client cards written by tools/apply_setup.py (label + last 4; test cards kept); else the test cards only.
+CARDS_FILE="$BACKEND/dummy_cards.json"
+[[ -f "$BACKEND/cards.local.json" ]] && CARDS_FILE="$BACKEND/cards.local.json"
 echo "Starting on http://127.0.0.1:$PORT  (log: logs/backend.log)"
 cd "$BACKEND"
-AUTOMATION_CHECKOUT_DISABLED="${AUTOMATION_CHECKOUT_DISABLED-}" AUTOMATION_WINDOW_POSITION="${AUTOMATION_WINDOW_POSITION:--2520,-244}" AUTOMATION_BROWSER_MODE="${AUTOMATION_BROWSER_MODE:-background}" AUTOMATION_OTP_WAIT_S="${AUTOMATION_OTP_WAIT_S:-900}" AUTOMATION_LOGIN_WAIT_S="${AUTOMATION_LOGIN_WAIT_S:-900}" AUTOMATION_CARDS_FILE="${AUTOMATION_CARDS_FILE:-$BACKEND/dummy_cards.json}" PORT="$PORT" HOST=127.0.0.1 FRONTEND_DIR="$FRONTEND" exec .venv/bin/python app.py >> "$ROOT/logs/backend.log" 2>&1
+AUTOMATION_CHECKOUT_DISABLED="${AUTOMATION_CHECKOUT_DISABLED-}" AUTOMATION_WINDOW_POSITION="${AUTOMATION_WINDOW_POSITION:--2520,-244}" AUTOMATION_BROWSER_MODE="${AUTOMATION_BROWSER_MODE:-background}" AUTOMATION_OTP_WAIT_S="${AUTOMATION_OTP_WAIT_S:-900}" AUTOMATION_LOGIN_WAIT_S="${AUTOMATION_LOGIN_WAIT_S:-900}" AUTOMATION_CARDS_FILE="${AUTOMATION_CARDS_FILE:-$CARDS_FILE}" PORT="$PORT" HOST=127.0.0.1 FRONTEND_DIR="$FRONTEND" exec .venv/bin/python app.py >> "$ROOT/logs/backend.log" 2>&1

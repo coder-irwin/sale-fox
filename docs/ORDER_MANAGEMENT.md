@@ -24,5 +24,10 @@ store's status line. A cancellation by the store or seller updates the row.
 runs in the order's profile; the row says Cancelled only when the store page does; one automatic retry. Reliance:
 cancel on the store (link on the row).
 
+## Return (delivered orders)
+`order_returns.py`, `POST /api/orders/return`: shown on the Orders page as **Return order** once the row or the
+latest tracking says Delivered. It opens the order's page in that profile's store window on the second screen; the
+person chooses item, reason and pickup (no delivered order existed on 9 Dec to record and automate the steps).
+
 ## Export
 `GET /api/orders/export.csv` (formula-safe cells).

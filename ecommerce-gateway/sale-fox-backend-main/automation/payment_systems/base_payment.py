@@ -75,6 +75,179 @@ def stop_if_card_check(driver, engine, store: str) -> None:
     raise RuntimeError(f"Card check: {store} did not show a card-number field after choosing card payment. Nothing was ordered.")
 
 
+# --- Saved cards (9 Dec 2026, "both, saved first"): a card saved on the store account is found by its last 4 digits;
+# the CVV / OTP are typed by the person in the visible window unless the local cards file has the full details.
+
+_SAVED_CARD_JS = r"""
+const last4 = arguments[0];
+const masked = new RegExp('(?:[•*xX·]{2,}[\\s-]*|ending\\s+(?:in|with)\\s+|card\\s+no\\.?\\s*)' + last4 + '\\b', 'i');
+const visible = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+const hits = [...document.querySelectorAll('label, li, div, span, p, td, button, [role=radio], [role=button]')]
+  .filter(e => visible(e) && masked.test((e.innerText || '').replace(/\s+/g, ' ')) && (e.innerText || '').length < 400);
+if (!hits.length) return null;
+hits.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+const row = hits[0];
+let node = row;
+for (let i = 0; i < 6 && node; i++, node = node.parentElement) {
+  const radio = node.querySelector && node.querySelector('input[type=radio]');
+  if (radio) return radio;
+}
+return row;
+"""
+
+
+def card_last4(card: Dict[str, Any]) -> str:
+    number = re.sub(r"\D", "", str(card.get("number", "")))
+    return number[-4:] if number else re.sub(r"\D", "", str(card.get("last4", "")))[-4:]
+
+
+def card_has_full_details(card: Dict[str, Any]) -> bool:
+    number = re.sub(r"\D", "", str(card.get("number", "")))
+    return len(number) >= 12 and bool(str(card.get("expiry", "")).strip()) and bool(str(card.get("cvv", "")).strip())
+
+
+def _in_each_document(driver, visitor, depth: int = 2):
+    """Run visitor(driver) on the page and on its (nested) frames until it returns something truthy."""
+    try:
+        found = visitor(driver)
+        if found:
+            return found
+    except Exception:
+        pass
+    if depth <= 0:
+        return None
+    try:
+        frames = [f for f in driver.find_elements(By.CSS_SELECTOR, "iframe") if f.is_displayed()]
+    except Exception:
+        return None
+    for frame in frames:
+        try:
+            driver.switch_to.frame(frame)
+            found = _in_each_document(driver, visitor, depth - 1)
+            if found:
+                return found
+        except Exception:
+            pass
+        finally:
+            try:
+                driver.switch_to.parent_frame()
+            except Exception:
+                pass
+    return None
+
+
+def select_saved_card_generic(driver, last4: str) -> bool:
+    """Click the saved card whose masked number ends in last4 (page or payment iframes). Nothing is typed."""
+    if not re.fullmatch(r"\d{4}", last4 or ""):
+        return False
+
+    def visit(current):
+        target = current.execute_script(_SAVED_CARD_JS, last4)
+        if target is None:
+            return False
+        current.execute_script("arguments[0].scrollIntoView({block: 'center'}); arguments[0].click();", target)
+        return True
+
+    try:
+        driver.switch_to.default_content()
+    except Exception:
+        pass
+    ok = bool(_in_each_document(driver, visit))
+    try:
+        driver.switch_to.default_content()
+    except Exception:
+        pass
+    return ok
+
+
+_CVV_LEN_JS = r"""
+const visible = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+const f = [...document.querySelectorAll('input')].find(e => visible(e) &&
+  /cvv|cvc|security.?code|card.?verification/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label'),
+   e.getAttribute('autocomplete')].join(' ')));
+return f ? (f.value || '').length : -1;
+"""
+
+
+def cvv_length_anywhere(driver) -> int:
+    """Number of characters in the visible CVV field (page or frames); -1 when there is none. The value is never read."""
+    best = [-1]
+
+    def visit(current):
+        n = current.execute_script(_CVV_LEN_JS)
+        if isinstance(n, int) and n > best[0]:
+            best[0] = n
+        return isinstance(n, int) and n >= 3
+
+    try:
+        driver.switch_to.default_content()
+    except Exception:
+        pass
+    _in_each_document(driver, visit)
+    try:
+        driver.switch_to.default_content()
+    except Exception:
+        pass
+    return best[0]
+
+
+def wait_for_person_cvv(driver, engine, last4: str, store: str, length_fn=None, seconds: int = 300) -> None:
+    """Hand the CVV to the person (visible window) and wait until the field holds 3-4 characters."""
+    length_fn = length_fn or cvv_length_anywhere
+    engine.log(f"Type the CVV for the card ending in {last4} in the {store} window on your second screen "
+               f"(the app never types it). Waiting up to {seconds // 60} minutes.", "HANDOFF")
+    end = time.time() + seconds
+    while time.time() < end:
+        if hasattr(engine, "raise_if_cancelled"):
+            engine.raise_if_cancelled()
+        if (length_fn(driver) or 0) >= 3:
+            time.sleep(1.0)
+            engine.log(f"CVV entered for the card ending in {last4}.", "SUCCESS")
+            return
+        time.sleep(2)
+    raise RuntimeError(f"No CVV was typed for the card ending in {last4} within {seconds // 60} minutes. Nothing was ordered.")
+
+
+_CVV_FIELD_JS = r"""
+const visible = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+return [...document.querySelectorAll('input')].find(e => visible(e) && !e.disabled &&
+  /cvv|cvc|security.?code|card.?verification/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label'),
+   e.getAttribute('autocomplete')].join(' '))) || null;
+"""
+
+
+def fill_cvv_anywhere(driver, cvv: str) -> bool:
+    """Type the CVV from the local cards file into the visible CVV box (page or frames). Only used when the owner put
+    the CVV in that file ("both, saved first" mode); otherwise the person types it."""
+    if not re.fullmatch(r"\d{3,4}", cvv or ""):
+        return False
+
+    def visit(current):
+        field = current.execute_script(_CVV_FIELD_JS)
+        if field is None:
+            return False
+        field.clear()
+        field.send_keys(cvv)
+        return int(current.execute_script("return (arguments[0].value || '').length;", field) or 0) == len(cvv)
+
+    try:
+        driver.switch_to.default_content()
+    except Exception:
+        pass
+    ok = bool(_in_each_document(driver, visit))
+    try:
+        driver.switch_to.default_content()
+    except Exception:
+        pass
+    return ok
+
+
+def card_not_saved_error(store: str, last4: str, account: Any) -> RuntimeError:
+    return RuntimeError(
+        f"The card ending in {last4} is not saved on this {store} account (profile {account}). Save it once on {store} "
+        "(account → saved cards / payments), or add its full details to the local cards file. Nothing was ordered.")
+
+
 def load_cards() -> List[Dict[str, Any]]:
     """Load payment cards from an explicitly configured local JSON file."""
     cards_path = os.environ.get("AUTOMATION_CARDS_FILE")
@@ -93,14 +266,19 @@ def load_cards() -> List[Dict[str, Any]]:
         number = re.sub(r"\D", "", str(card.get("number", "")))
         expiry = str(card.get("expiry", "")).strip()
         cvv = str(card.get("cvv", "")).strip()
-        if len(number) < 12 or not expiry or not cvv:
-            raise ValueError(f"Card entry {index + 1} must include number, expiry, and CVV.")
+        last4 = number[-4:] if number else re.sub(r"\D", "", str(card.get("last4", "")))[-4:]
+        if number and (len(number) < 12 or not expiry):
+            raise ValueError(f"Card entry {index + 1}: a full card number needs its expiry (the CVV may be left out).")
+        if len(last4) != 4:
+            raise ValueError(f"Card entry {index + 1} needs the card's last 4 digits (card saved on the store) "
+                             "or its full number and expiry.")
         normalized.append({
             **card,
             "number": number,
             "expiry": expiry,
             "cvv": cvv,
-            "last4": number[-4:],
+            "last4": last4,
+            "store_saved_only": not number,
             # Dummy/test cards (published test numbers) are only for the local test page, never a real store.
             "test": bool(card.get("test")),
             "brand": card.get("brand") or (

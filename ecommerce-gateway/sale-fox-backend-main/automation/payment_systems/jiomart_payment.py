@@ -13,7 +13,9 @@ import logging
 from typing import Dict, Any, Optional
 from selenium.webdriver.common.by import By
 
-from .base_payment import BasePaymentSystem, bank_names, get_configured_card, stop_if_card_check
+from .base_payment import (BasePaymentSystem, bank_names, card_has_full_details, card_last4, card_not_saved_error,
+                           cvv_length_anywhere, fill_cvv_anywhere, get_configured_card, select_saved_card_generic,
+                           stop_if_card_check, wait_for_person_cvv)
 
 logger = logging.getLogger("JioMartPaymentSystem")
 
@@ -331,16 +333,26 @@ class JioMartPaymentSystem(BasePaymentSystem):
     def _pay_card(self, driver, engine, product_name: str, card_index: int, custom_card, store: str = "JioMart") -> bool:
         card = get_configured_card(engine, card_index, custom_card)
         number = "".join(char for char in str(card.get("number", "")) if char.isdigit())
-        last4 = number[-4:]
+        last4 = card_last4(card)
         expiry = str(card.get("expiry", "")).strip()
         cvv = str(card.get("cvv", "")).strip()
         holder = str(card.get("name") or card.get("holder") or "").strip()
-        if len(number) < 12 or not expiry or not cvv:
-            raise ValueError("The selected card is missing its number, expiry, or CVV.")
+        check_mode = bool((getattr(engine, "run_context", None) or {}).get("card_form_check"))
+        if len(last4) != 4:
+            raise ValueError("The selected card has no last 4 digits.")
 
         engine.log(f"Opening {store} cards for the selected card ending in {last4}.", "ACTION")
-        if self._click_label(driver, last4):
+        if not check_mode and select_saved_card_generic(driver, last4):
             engine.log(f"Chose the saved {store} card ending in {last4}.", "SUCCESS")
+            time.sleep(1.0)
+            if cvv_length_anywhere(driver) >= 0:  # the saved card asks for its CVV
+                if not (cvv and fill_cvv_anywhere(driver, cvv)):
+                    wait_for_person_cvv(driver, engine, last4, store)
+                else:
+                    engine.log(f"Entered the CVV for the card ending in {last4} (from the local cards file).", "SUCCESS")
+        elif not check_mode and not card_has_full_details(card):
+            account = (getattr(engine, "run_context", None) or {}).get("account", "?")
+            raise card_not_saved_error(store, last4, account)
         else:
             opened = (
                 self.open_new_card_form(driver, engine)

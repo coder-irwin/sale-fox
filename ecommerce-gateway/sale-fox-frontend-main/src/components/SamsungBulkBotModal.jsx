@@ -246,6 +246,9 @@ export default function SamsungBulkBotModal({ product, onClose }) {
         setAvailablePaymentMethods(methods);
         setProfileAccounts(Array.isArray(config.accounts) ? config.accounts : []);
         setGstRegistry(Array.isArray(config.gst_registry) ? config.gst_registry : []);
+        // client setup defaults (tools/apply_setup.py); only fill what the person has not chosen yet
+        if (config.defaults?.netbanking_bank) setBankName((b) => b || config.defaults.netbanking_bank);
+        if (config.defaults?.upi_id) setUpiId((u) => u || config.defaults.upi_id);
         // Fewer clicks: a phone on Flipkart goes to the Client Co GST account (ID 2) with the Client Co GSTIN
         // pre-selected (verified 6 Dec: GST invoice applied on phones there). Earbuds etc. stay on account 1
         // without GST (Flipkart offers no GST invoice on them). Everything stays editable.
@@ -992,7 +995,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   <select value={bankName} onChange={(e) => setBankName(e.target.value)}
                     style={{ flex: 1, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: "4px", padding: "4px 8px", color: "#fff", fontSize: "11px" }}>
                     <option value="">Choose your bank…</option>
-                    {["HDFC Bank", "ICICI Bank", "State Bank of India", "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank", "Bank of Baroda", "Yes Bank", "IDFC FIRST Bank", "IndusInd Bank"].map((b) => <option key={b} value={b}>{b}</option>)}
+                    {[...new Set(["HDFC Bank", "ICICI Bank", "State Bank of India", "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank", "Bank of Baroda", "Yes Bank", "IDFC FIRST Bank", "IndusInd Bank", ...(bankName ? [bankName] : [])])].map((b) => <option key={b} value={b}>{b}</option>)}
                   </select>
                 </div>
               )}

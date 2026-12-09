@@ -47,3 +47,8 @@ analysis/observe_2026-12-07/croma_payment_observe.json
 /analysis/evidence/**/*.png
 /analysis/evidence/**/*.jpg
 /analysis/evidence/**/*.mp4
+
+# client data (tools/apply_setup.py)
+tools/client_setup.json
+**/cards.local.json
+**/*.bak-*

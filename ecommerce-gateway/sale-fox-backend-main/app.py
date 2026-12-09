@@ -393,6 +393,23 @@ def cancel_order_route():
         return jsonify({"error": str(exc)}), 409
 
 
+@app.post("/api/orders/return")
+def return_order_route():
+    import order_returns
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "The request body must be a JSON object."}), 400
+    rows = [r for r in read_orders() if r.get("recorded_at") == payload.get("recorded_at") and r.get("store") == payload.get("store")]
+    if len(rows) != 1:
+        return jsonify({"error": "Order row not found."}), 404
+    try:
+        return jsonify(order_returns.open_return_page(rows[0])), 200
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+
 @app.post("/api/orders/update")
 def update_order_route():
     payload = request.get_json(silent=True)
@@ -490,6 +507,42 @@ def list_price_alerts():
 @app.post("/api/price-alerts/read")
 def read_price_alerts():
     return jsonify({"marked_read": price_watch.mark_alerts_read()})
+
+
+@app.get("/api/setup/status")
+def setup_status_route():
+    """What the app has loaded from the client setup (tools/apply_setup.py): profiles, GST, saved cards, email.
+    Login IDs and card numbers are not returned (counts, last 4 digits and masked email only)."""
+    from accounts import load_accounts, setup_defaults
+    from payment_systems.base_payment import load_cards
+    try:
+        accounts = load_accounts()
+        cards = load_cards()
+    except (OSError, ValueError) as exc:
+        return jsonify({"error": f"Setup files have a problem: {exc}"}), 500
+    stores = {}
+    for store in ("amazon", "flipkart", "jiomart", "croma", "reliance"):
+        rows = accounts.get(store, [])
+        stores[store] = {
+            "profiles": len(rows),
+            "with_login": sum(1 for r in rows if r.get("email")),
+            "gst_profiles": [r["account"] for r in rows if r.get("gst_number")],
+            "cards": [{"label": c.get("label", ""), "last4": c["last4"], "profiles": (c.get("saved_on") or {}).get(store, []),
+                       "full_details": not c.get("store_saved_only")}
+                      for c in cards if not c.get("test") and (store in (c.get("saved_on") or {}) or not c.get("store_saved_only"))],
+        }
+    to = os.environ.get("AUTOMATION_NOTIFICATION_EMAIL", "").strip()
+    email_ready = bool(to and os.environ.get("SMTP_HOST") and os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"))
+    masked = (to[:2] + "***" + to[to.find("@"):]) if "@" in to else ""
+    return jsonify({"stores": stores, "defaults": setup_defaults(), "email": {"configured": email_ready, "to": masked}})
+
+
+@app.post("/api/notifications/test")
+def notification_test_route():
+    from unified_automation import dispatch_order_email
+    ok, message = dispatch_order_email("Scalefox", "Test email", "Test email from the dashboard",
+                                       "If you can read this, order and price-drop emails will arrive here.", "")
+    return jsonify({"sent": ok, "message": message}), (200 if ok else 409)
 
 
 @app.get("/api/store-health")

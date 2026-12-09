@@ -1,0 +1,29 @@
+{
+  "_how_to": "Copy to tools/client_setup.json (never committed), fill in, then run: .venv/bin/python tools/apply_setup.py --check  (then without --check to apply). Leave anything unknown empty. Never put full card numbers, CVVs, PINs, passwords or OTPs here.",
+
+  "accounts": {
+    "amazon": [
+      {"account": 1, "label": "Amazon ID 1", "login": "name@example.com", "gstin": "", "business_name": "", "amazon_business": false}
+    ],
+    "flipkart": [
+      {"account": 1, "label": "Flipkart ID 1", "login": "9876543210", "gstin": "", "business_name": ""}
+    ],
+    "jiomart": [],
+    "croma": [],
+    "reliance": []
+  },
+
+  "cards": [
+    {"label": "Client HDFC credit", "last4": "1234", "bank": "HDFC Bank", "network": "Visa", "emi": false,
+     "saved_on": {"amazon": [1], "flipkart": [1]}}
+  ],
+
+  "netbanking": {"bank": "HDFC Bank"},
+
+  "upi": {"upi_id": ""},
+
+  "email": {"notify_to": "", "smtp_host": "smtp.gmail.com", "smtp_port": 587, "smtp_user": "", "smtp_app_password": ""},
+
+  "test_budget_inr": 3000,
+  "hosting": "laptop"
+}

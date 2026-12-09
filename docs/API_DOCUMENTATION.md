@@ -30,6 +30,7 @@ decorators in the code (`python3 tools/gen_api_doc.py`); request fields are the 
 | GET | `/api/orders/<int:row_id>/events` | `order_event_history` | app.py |
 | POST | `/api/orders/tracking/refresh` | `refresh_order_tracking` | app.py |
 | POST | `/api/orders/cancel` | `cancel_order_route` | app.py |
+| POST | `/api/orders/return` | `return_order_route` | app.py |
 | POST | `/api/orders/update` | `update_order_route` | app.py |
 | GET | `/api/orders/export.csv` | `export_orders` | app.py |
 | GET | `/api/price-watch` | `list_price_watches` | app.py |
@@ -38,6 +39,8 @@ decorators in the code (`python3 tools/gen_api_doc.py`); request fields are the 
 | POST | `/api/price-watch/check` | `check_price_watches` | app.py |
 | GET | `/api/price-alerts` | `list_price_alerts` | app.py |
 | POST | `/api/price-alerts/read` | `read_price_alerts` | app.py |
+| GET | `/api/setup/status` | `setup_status_route` — What the app has loaded from the client setup (tools/apply_setup.py): profiles, GST, saved cards, email. | app.py |
+| POST | `/api/notifications/test` | `notification_test_route` | app.py |
 | GET | `/api/store-health` | `store_health_route` | app.py |
 | POST | `/api/store-health/check` | `store_health_check_route` | app.py |
 | GET | `/api/product-details` | `product_details_route` — Live details (offers, delivery, max quantity, colour, specs) from the store's own product page. | app.py |

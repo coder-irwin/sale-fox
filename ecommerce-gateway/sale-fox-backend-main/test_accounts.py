@@ -79,7 +79,7 @@ class AccountsTests(unittest.TestCase):
         self.assertFalse(accounts.is_valid_gst("07AAACR5055K1X5"))  # 14th char must be Z
         self.assertFalse(accounts.is_valid_gst("ABCDE"))
         self.assertFalse(accounts.is_valid_gst("07AAACR5055K1Z5"))  # right format, wrong check character
-        for real_format in ["27AAPFU0939F1ZV", "29QQQQQ0003Q1ZS", "33QQQQQ0004Q1Z2"]:
+        for real_format in ["27AAPFU0939F1ZV", "29QQQQQ0004Q1ZR", "33QQQQQ0005Q1Z1"]:
             self.assertTrue(accounts.is_valid_gst(real_format), real_format)
 
     def test_config_lists_five_profiles_with_ids(self):

@@ -121,6 +121,17 @@ def profiles_for(store_key: str) -> List[Dict[str, Any]]:
     ]
 
 
+def setup_defaults() -> Dict[str, str]:
+    """Order-window defaults from tools/apply_setup.py (accounts.json "_defaults"): net-banking bank, UPI ID."""
+    path = accounts_file()
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as handle:
+        data = json.load(handle)
+    raw = data.get("_defaults") or {}
+    return {k: str(raw.get(k) or "").strip()[:64] for k in ("netbanking_bank", "upi_id") if isinstance(raw, dict)}
+
+
 def gst_registry() -> Dict[str, str]:
     """GSTIN -> legal business name, from accounts.json "_gst_registry" (used to fill the business name at checkout)."""
     path = accounts_file()
