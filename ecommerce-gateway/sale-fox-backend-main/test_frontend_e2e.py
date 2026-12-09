@@ -73,7 +73,7 @@ class DashboardE2E(unittest.TestCase):
                                     "delivery_address": "FLAT 1, DEMO ROAD, SAMPLE NAGAR, New Delhi, 110001",
                                     "product_name": f"Seed product {i:02d}", "quantity": 1, "payment_method": "cod",
                                     "status": "Confirmed" if i % 5 == 0 else "Stopped",
-                                    "order_id": f"OD1000000000000010{i:02d}" if i % 5 == 0 else "",
+                                    "order_id": f"OD1000000000000012{i:02d}" if i % 5 == 0 else "",
                                     "recorded_at": f"2026-12-0{1 + i % 6} 10:{i:02d}:00", "total_amount": 900 + i, "unit_price": 900 + i})
         import price_watch
         price_watch.add_watch("flipkart", "https://www.flipkart.com/vivo-t4-lite/p/itm1?pid=MOB1", "vivo T4 Lite 5G", 14999,
@@ -222,10 +222,10 @@ class DashboardE2E(unittest.TestCase):
                 self.js("document.querySelector('.upi-pay-panel').scrollIntoView({block:'center'})")
                 self.d.save_screenshot(f"{shots}/ui_upi_qr_waiting.png")
             with eng.lock:
-                eng.state.update(status="completed", upi={"state": "paid", "order_id": "OD100000000000000008",
-                                                          "detail": "Payment received. Order placed · Order ID OD100000000000000008."})
+                eng.state.update(status="completed", upi={"state": "paid", "order_id": "OD100000000000000010",
+                                                          "detail": "Payment received. Order placed · Order ID OD100000000000000010."})
             self.wait("return !!document.querySelector('.upi-pay-panel.is-paid')", 10)
-            self.assertIn("OD100000000000000008", self.js("return document.querySelector('.upi-pay-panel').innerText"))
+            self.assertIn("OD100000000000000010", self.js("return document.querySelector('.upi-pay-panel').innerText"))
             if shots:
                 _t.sleep(0.5)
                 self.d.save_screenshot(f"{shots}/ui_upi_paid.png")

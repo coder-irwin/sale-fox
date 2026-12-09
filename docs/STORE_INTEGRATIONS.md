@@ -7,7 +7,8 @@ code comments). "Final step" = the click the approval guard holds until a person
 - Cart: only the active cart is checked out; other active items are removed (`_amazon_empty_active_cart`); "Saved for
   later" and Amazon Now carts are never touched. Up to 10 units per order.
 - COD: "Cash on Delivery/Pay on Delivery" → "Use this payment method" → **final: "Place your order"** (waits up to 12 s).
-  Repeating the same COD order within minutes is silently not created by Amazon (the UI warns).
+  A repeat COD order of the same item on one account is not created, or Amazon switches it to the saved card ("Pay with
+  credit card …", 9 Dec): the bot stops and says so; a real COD bulk is refused when a profile would get 2+ orders.
 - UPI without an ID: "Scan and Pay with UPI" (QR on Amazon's payment page) → **final: "Pay with UPI"**. Amazon creates
   the order before payment; an unpaid QR ends as "Payment Failed".
 - Net banking: bank in the list → **final: "Pay with Net Banking"** → bank page (person logs in).
@@ -35,6 +36,9 @@ code comments). "Final step" = the click the approval guard holds until a person
 - JioOnePay (payments.jio.com): UPI "Pay via QR Code" → **final: "Generate QR code"**; cards "Add new card" → Proceed
   → form; net banking bank rows → **final: "Pay ₹…"**.
 - Per-customer limits ("Max limit reached") are reported.
+- Quantity (`bulk_quantity._jiomart_cart_quantity`): the cart's + / − stepper; each click is followed by a wait for the
+  count (a spinner first) and then for "To pay" to reach units × unit price, because the approval bar reads it (9 Dec:
+  it showed ₹199 for 2 before this). Store caps (3 of a cable) and COD switched off above 1 unit are reported.
 - Order ID `JM…` (hex) or 17 digits + letter; tracking: My Orders shipment links → detail "Order ID"; cancel: Cancel
   Order → reason → Confirm.
 
@@ -42,7 +46,7 @@ code comments). "Final step" = the click the approval guard holds until a person
 - Delivery PIN set in the header; cart emptied and verified first; checkout needs the profile's first/last name.
 - Shipping: saved address, "GST Number" (Croma does not validate it; only GSTINs passing our check are sent). A
   bounce back to the cart is retried once (not when a GSTIN was set).
-- Payment in a Juspay iframe behind an offers pop-up. No COD.
+- Payment in a Juspay iframe behind an offers pop-up. No COD. 1 unit per order (no quantity control in the cart).
 - UPI **final: "Generate QR Code"**; cards → card form; net banking: the bank tile itself starts payment →
   **final via `confirm_final` before the tile**; an unpaid attempt shows "Payment Pending" and lapses.
 - Order ID `EC` + 12 digits (online) / `SOA…`; tracking from My Orders; cancel: Track Order → Cancel Order → reason →

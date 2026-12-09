@@ -89,19 +89,28 @@ function App() {
   const [paymentAutomationStores, setPaymentAutomationStores] = useState(() => new Set());
   // Newest unread price-drop alert (polled from the backend checker)
   const [priceDropBanner, setPriceDropBanner] = useState(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     let active = true;
+    let timer = null;
     const poll = () =>
       listPriceAlerts()
         .then((data) => {
           if (!active) return;
+          setSessionExpired(false);
           const unread = (data.alerts || []).filter((a) => !a.read);
           setPriceDropBanner(unread.length ? { count: unread.length, latest: unread[0] } : null);
         })
-        .catch(() => {});
+        .catch((err) => {
+          // 9 Dec 2026: an old tab without a valid session polled this every minute (401). Stop and say so.
+          if (active && err?.status === 401) {
+            setSessionExpired(true);
+            clearInterval(timer);
+          }
+        });
     poll();
-    const timer = setInterval(poll, 60000);
+    timer = setInterval(poll, 60000);
     return () => {
       active = false;
       clearInterval(timer);
@@ -473,6 +482,15 @@ function matchesPlatform(product, selectedPlatform) {
           }}
         />
 
+        {sessionExpired && (
+          <div role="alert" style={{ margin: "8px 16px", padding: "10px 14px", borderRadius: 8, background: "#fef2f2",
+            border: "1px solid #fca5a5", color: "#7f1d1d", display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
+            <span><strong>Session expired.</strong> This page is no longer signed in to the app (it was opened before a restart
+              or on another address). Reload to continue.</span>
+            <button type="button" onClick={() => window.location.reload()} style={{ padding: "6px 12px", borderRadius: 6,
+              border: "1px solid #fca5a5", background: "#fff", cursor: "pointer" }}>Reload</button>
+          </div>
+        )}
         {priceDropBanner && activeTab !== "Wishlist" && (
           <div
             role="alert"

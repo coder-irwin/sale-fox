@@ -39,7 +39,7 @@ class Runner:
         engine.state["error"] = detail if status == "error" else None
         engine.state["notification"] = {"reason": detail}
         if log_confirmed:
-            order_log.append_order({"store": "Flipkart", "status": "Confirmed", "batch": tag, "order_id": "OD100000000000000006"})
+            order_log.append_order({"store": "Flipkart", "status": "Confirmed", "batch": tag, "order_id": "OD100000000000000008"})
         return status
 
 

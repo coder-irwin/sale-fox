@@ -52,8 +52,16 @@ docker compose exec salefox cat /home/salefox/.sale-fox/api_token   # sign in at
 - DB schema v2 created in the volume;
 - root filesystem read-only.
 
-## Remote access (not set up; needs owner approval)
-If the dashboard must be reached from another machine:
+## Remote access
+**Quick share (used 9 Dec 2026 for the client):** stop the app (nothing running), then `./tools/share_tunnel.sh`.
+It starts a Cloudflare quick tunnel (`https://<words>.trycloudflare.com`, new on every start; `logs/tunnel.log`) and
+the app with `SALEFOX_REQUIRE_LOGIN=1` and that host / origin allowed. Everyone, this Mac included, signs in at
+`/login` with the API token (share it privately). Checked: no sign-in → `/login`; API 401; wrong token 401; signed
+in → dashboard and API 200. Stop: Ctrl+C, `./tools/run_app.sh`, then rotate the token (`security.py rotate`).
+Limits: whoever signs in can approve real orders; bank / card pages open on this Mac's second screen (UPI QR and
+COD work remotely); the Mac must stay awake and online.
+
+**Permanent hosting:**
 - put it behind a TLS reverse proxy (Caddy / nginx) with `SALEFOX_REQUIRE_LOGIN=1`;
 - add the public host to `SALEFOX_ALLOWED_HOSTS` and the origin to `SALEFOX_ALLOWED_ORIGINS`;
 - never expose port 5077 directly.

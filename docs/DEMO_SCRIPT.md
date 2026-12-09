@@ -11,6 +11,8 @@ step: press **Stop, do not order** unless a real order was agreed.
    "Final step reached" with the store's total → Stop (or Approve for an agreed real order).
 4. **UPI (1 min):** payment UPI → Approve & show UPI QR → the store's QR large in the window with the countdown.
 5. **Bulk (2 min):** total units, 1 per order, two profiles → rehearsal → each profile reaches its final step.
+   Real Amazon COD bulk: one order per profile (Units per order = total ÷ profiles); Croma is 1 unit per order;
+   JioMart COD is safest at 1 unit per order.
 6. **After (1 min):** Orders page (filters, detail, events), Refresh tracking, Cancel order; Price Alerts; Store Health.
 
 What to say about limits: nothing is paid by the bot; UPI PIN / card OTP / bank login stay with the person; some store

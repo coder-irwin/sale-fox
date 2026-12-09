@@ -1,4 +1,17 @@
 # Changelog
+## 2026-12-09 (afternoon) — Client demo follow-up: bulk quantity, Amazon repeat COD, remote access
+- Amazon: a repeat COD order of the same item on the same account was switched by Amazon to the saved card
+  ("Pay with credit card **0009"): now reported as such (never clicked); a real Amazon COD bulk with more than one
+  order per profile is refused at start (rehearsal still allowed); "COD not available" names the quantity.
+- Approval guard: "Pay with (credit / debit) card" buttons count as final steps.
+- JioMart quantity: cart stepper (+ / −) with a wait for each update (the count and then "To pay" refresh seconds
+  later); the approval bar showed the 1-unit total (₹199 for 2) — fixed, verified 1↔3 live and ₹398 for 2 units.
+  JioMart caps some items per order (3 of a cable) and may drop COD above 1 unit; both reported.
+- JioMart cart clean-up waits for each "−" (a 3-unit line was not emptied).
+- Croma: its cart has no quantity control (1 unit per order); clear message + warning in the order window.
+- Apple / official-store pages: one retry on a timeout. Dashboard: "Session expired — Reload" instead of polling
+  price alerts with an expired session every minute.
+- Remote access: `tools/share_tunnel.sh` (Cloudflare quick tunnel + sign-in mode). Tests: 266 backend, 11 UI.
 ## 2026-12-09 (morning) — Follow-up fixes after the recording
 - Dashboard cancel now covers JioMart and Croma (flows done live on 9 Dec), plus Flipkart / Amazon; Flipkart steps wait for each screen; every cancel retries once with a fresh browser.
 - JioMart tracking reads new JM… orders via the shipment detail page (all 3 test orders tracked as Cancelled).

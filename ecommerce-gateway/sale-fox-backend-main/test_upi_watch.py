@@ -163,7 +163,7 @@ class BulkUpiTests(unittest.TestCase):
 
             def later():
                 time.sleep(0.05)
-                engine.state["upi"] = {"state": result, "order_id": "OD100000000000000007" if result == "paid" else "",
+                engine.state["upi"] = {"state": result, "order_id": "OD100000000000000009" if result == "paid" else "",
                                        "detail": "Payment received." if result == "paid" else "QR expired."}
                 engine.state["status"] = "completed" if result == "paid" else "error"
 
@@ -189,7 +189,7 @@ class BulkUpiTests(unittest.TestCase):
         t.join(10)
         self.assertEqual(batch["status"], "completed")
         self.assertEqual([u["status"] for u in bulk_runner.items(batch["id"])], ["CONFIRMED", "CONFIRMED"])
-        self.assertEqual(bulk_runner.items(batch["id"])[0]["order_id"], "OD100000000000000007")
+        self.assertEqual(bulk_runner.items(batch["id"])[0]["order_id"], "OD100000000000000009")
 
     def test_unpaid_order_pauses_with_the_reason(self):
         batch, run, t = self.start(["expired", "paid"], total=2)

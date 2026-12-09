@@ -284,6 +284,87 @@ def _flipkart_cart_quantity(driver: Any, quantity: int) -> int | None:
     return _read_quantity_text(box.text) if box is not None else None
 
 
+_JIOMART_ROW_JS = """
+const rows = [...document.querySelectorAll('.cart-item__quantityControls')].filter(e => e.offsetParent);
+if (rows.length !== 1) return {count: rows.length};
+const r = rows[0], shown = r.querySelector('.cart-item__quantityDisplay');
+return {count: 1, value: parseInt(((shown || {}).innerText || '').trim(), 10),
+        plus: r.querySelector('.cart-item__quantityBtnPlus'), minus: r.querySelector('.cart-item__quantityBtnMinus')};
+"""
+
+
+_JIOMART_TO_PAY_JS = r"""
+const m = (document.body ? document.body.innerText : '').match(/To pay\s*\n?\s*₹\s*([\d,]+(?:\.\d+)?)/i);
+return m ? m[1].replace(/,/g, '') : null;
+"""
+
+
+def _wait_jiomart_to_pay(driver: Any, before: Any, units_before: int, quantity: int, seconds: float = 15) -> None:
+    """9 Dec 2026: the count showed 2 but the approval bar read the 1-unit 'To pay' (₹199, not ₹398): JioMart
+    refreshes the price summary after the count, sometimes seconds later. The cart holds only this item, so wait
+    until 'To pay' is near units x (old To pay / old units) (delivery fees may differ) and steady for ~1.5 s."""
+    try:
+        expected = float(before) / max(1, units_before) * quantity
+    except (TypeError, ValueError):
+        return
+    last, steady = None, 0
+    for _ in range(int(seconds / 0.5)):
+        now = driver.execute_script(_JIOMART_TO_PAY_JS)
+        steady = steady + 1 if (now is not None and now == last) else 0
+        last = now
+        try:
+            close = abs(float(now) - expected) <= max(100.0, expected * 0.05)
+        except (TypeError, ValueError):
+            close = False
+        if close and steady >= 3:
+            return
+        time.sleep(0.5)
+
+
+def _jiomart_cart_quantity(driver: Any, quantity: int) -> int | None:
+    """JioMart cart (Dec 2026): '- 1 +' stepper (.cart-item__quantityBtnPlus / Minus, .cart-item__quantityDisplay).
+    The count updates a moment after each click (9 Dec 2026: the click worked, the 0.25 s re-read was too early), so
+    the row is re-read for up to ~6 s after every click. Returns the quantity shown afterwards, or None."""
+    row = driver.execute_script(_JIOMART_ROW_JS)
+    if not row or row.get("count") != 1 or not isinstance(row.get("value"), int):
+        return None
+    current = row["value"]
+    units_before = current
+    to_pay_before = driver.execute_script(_JIOMART_TO_PAY_JS) if current != quantity else None
+    for _ in range(abs(quantity - current) + 2):
+        if current == quantity:
+            break  # fall through to the settle + 'To pay' wait below
+        button = row.get("plus") if current < quantity else row.get("minus")
+        if button is None or button.get_attribute("disabled") or button.get_attribute("aria-disabled") == "true":
+            return current
+        # a click right after the previous update is ignored (9 Dec 2026): let the cart settle, then a real click
+        time.sleep(2)
+        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+        try:
+            button.click()
+        except Exception:  # covered / stale: fall back to a script click on a fresh row
+            fresh = driver.execute_script(_JIOMART_ROW_JS) or {}
+            target = fresh.get("plus") if current < quantity else fresh.get("minus")
+            if target is None:
+                return current
+            driver.execute_script("arguments[0].click();", target)
+        before = current
+        for _ in range(30):  # up to ~15 s; while JioMart updates, the count is replaced by a spinner (no number)
+            time.sleep(0.5)
+            row = driver.execute_script(_JIOMART_ROW_JS) or {}
+            if isinstance(row.get("value"), int) and row["value"] != before:
+                break
+        if not isinstance(row.get("value"), int) or row["value"] == before:
+            return before  # the store did not change it (limit for this item)
+        current = row["value"]
+    time.sleep(1.5)  # make sure the number has settled
+    row = driver.execute_script(_JIOMART_ROW_JS) or {}
+    if row.get("value") == quantity:
+        if to_pay_before is not None:
+            _wait_jiomart_to_pay(driver, to_pay_before, units_before, quantity)
+    return row.get("value") if isinstance(row.get("value"), int) else None
+
+
 def _read_quantity_text(text: str) -> int | None:
     m = re.search(r"(\d+)", text or "")
     return int(m.group(1)) if m else None
@@ -304,6 +385,20 @@ def set_checkout_quantity(driver: Any, store: str, quantity: int, product_name: 
         if got is not None:
             raise BulkQuantityError(f"Flipkart kept the quantity at {got}, not {quantity} (store limit for this item?). "
                                     "Checkout was stopped before payment.")
+    if store_key == "jiomart":
+        got = _jiomart_cart_quantity(driver, quantity)
+        if got == quantity:
+            return quantity
+        if got is not None:
+            raise BulkQuantityError(f"JioMart kept the quantity at {got}, not {quantity} (JioMart's per-order limit for "
+                                    "this item). Checkout was stopped before payment.")
+    if store_key == "croma" and not _find_visible_quantity_elements(driver, store_key, product_name):
+        time.sleep(4)  # the cart renders late; look once more before deciding
+        if not _find_visible_quantity_elements(driver, store_key, product_name):
+            raise BulkQuantityError(
+                f"Croma's cart has no quantity control for this item (Croma sells 1 unit per order; seen 9 Dec 2026), "
+                f"so {quantity} units cannot go in one order. Use Units per order 1 with more orders / profiles. "
+                "Checkout was stopped before payment.")
     elements = _find_visible_quantity_elements(driver, store_key, product_name)
     if len(elements) > 1:
         raise BulkQuantityError(

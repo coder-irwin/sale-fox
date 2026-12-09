@@ -16,7 +16,8 @@ const MAX_BULK_QUANTITY = 10;
 // orders, so nobody learns them the hard way. Each line is something the bot actually hit on that store.
 const STORE_NOTES = {
   amazon: [
-    "Up to 10 units of a phone in ONE order. Do not repeat the same Cash on Delivery order within minutes: Amazon silently does not create the second one; use Units per order instead.",
+    "Up to 10 units of a phone in ONE order. One Cash on Delivery order per profile in a bulk: a repeat COD order of the same item on the same account is dropped by Amazon or switched to the saved card (9 Dec 2026), so the app refuses that plan; use Units per order instead.",
+    "COD can be off for larger quantities of an item (seen at 4 units of a cable); the window then says 'try fewer units per order'.",
     "Profiles set up: 1 (Akaash) and 2 (the client Singh).",
     "Pay on Delivery adds a ₹20 fee; the approval step shows Amazon's final Order Total.",
     "UPI without a UPI ID: Amazon's 'Scan and Pay with UPI' QR is shown large here after you approve 'Pay with UPI'.",
@@ -32,6 +33,7 @@ const STORE_NOTES = {
   ],
   jiomart: [
     "Per-customer limits: e.g. iPhone 17 is 1 per account ('Max limit reached'); use another product or account.",
+    "Units per order are set with the cart's + / − and checked on the cart before payment; JioMart caps some items per order (e.g. 3 of a cable) and the bot stops and says so.",
     "Profiles set up: 1 (Akaash) and 2 (the client Singh).",
     "GST invoice: the bot adds the GSTIN in the cart; JioMart checks it against the GST register (business name + Active) before payment. JioMart keeps it on the cart, so an order without GST removes it.",
     "UPI: approve the QR step and the store's QR appears large here; the bot watches the store page and marks the order Confirmed when it is paid (in bulk the next order then starts by itself).",
@@ -47,6 +49,7 @@ const STORE_NOTES = {
   ],
   croma: [
     "No Cash on Delivery on Croma (UPI / cards / EMI / net banking).",
+    "1 unit per order: Croma's cart has no quantity control (9 Dec 2026). For bulk use Units per order 1 and more profiles / orders.",
     "1 iPhone per order. Stock is checked for the delivery location (New Delhi 110058).",
     "Profiles set up: 1 (Akaash) and 2 (the client Singh).",
     "GST invoice: the GSTIN goes in Croma's 'GST Number' box on the shipping step. Croma does not check it, so only GSTINs that pass our format + check-digit test are accepted.",
@@ -556,7 +559,10 @@ export default function SamsungBulkBotModal({ product, onClose }) {
     bulkWarnings.push(`Profile ${missingProfiles.join(", ")} is not set up for ${brandName || "this store"}: the batch will stop there. Untick it.`);
   }
   if (brandKey === "amazon" && bulkOrderCount > bulkAccounts.length) {
-    bulkWarnings.push(`${bulkOrderCount} orders on ${bulkAccounts.length} Amazon profile(s) means repeat orders on the same account, which Amazon may silently not create. Set Units per order to ${Math.min(bulkTotalNum, MAX_BULK_QUANTITY)}.`);
+    bulkWarnings.push(`${bulkOrderCount} orders on ${bulkAccounts.length} Amazon profile(s) means repeat orders on the same account: Amazon drops them or switches them to the saved card, so a real Cash-on-Delivery batch is refused (a rehearsal is allowed). Set Units per order to ${Math.min(Math.ceil(bulkTotalNum / Math.max(1, bulkAccounts.length)), MAX_BULK_QUANTITY)} or add profiles.`);
+  }
+  if (brandKey === "croma" && bulkPerOrderNum > 1) {
+    bulkWarnings.push("Croma sells 1 unit per order (its cart has no quantity control): set Units per order to 1.");
   }
 
   useEffect(() => {

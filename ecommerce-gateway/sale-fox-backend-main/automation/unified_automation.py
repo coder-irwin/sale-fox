@@ -339,9 +339,11 @@ class AutomationEngine:
             message = message.split("\nStacktrace:")[0].strip()
         cod_missing = ("cash on delivery" in message.lower() and any(
             k in message.lower() for k in ("did not show", "unavailable", "not available", "not offered")))
-        if cod_missing:
+        if cod_missing and "switched this order" not in message:
+            qty = int((self.run_context or {}).get("quantity") or 1)
             message = (f"COD not available: {self.brand} offers no Cash on Delivery for this item right now "
-                       "(online payment only). Nothing was ordered.")
+                       "(online payment only)" + (f" for {qty} units in one order; try fewer units per order" if qty > 1 else "")
+                       + ". Nothing was ordered.")
         with self.lock:
             self.state["status"] = "error"
             self.state["error"] = message
@@ -2806,19 +2808,29 @@ def run_generic_store_pipeline(
             # (observed 7 Dec 2026: div.cart-item__productCard > button.cart-item__quantityBtnMinus, no pop-up).
             jiomart_cards = "div.cart-item__productCard"
             if brand_name.lower() == "jiomart":
-                for _ in range(20):
+                # 9 Dec 2026: a line of 3 was not emptied: JioMart updates the count seconds after each "−" (a spinner
+                # in between) and ignores a click made during that update. Wait for each change before the next click.
+                state_js = ("return [...document.querySelectorAll('div.cart-item__productCard')].filter(e => e.offsetParent)"
+                            ".map(e => ((e.querySelector('.cart-item__quantityDisplay') || {}).innerText || '?').trim()).join('|')")
+                for _ in range(30):
                     cards = [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
                     if not cards:
                         break
                     try:
+                        before = driver.execute_script(state_js)
                         engine.log(f"Removing from the JioMart cart (not part of this order): {cards[0].text.splitlines()[0][:80]}", "WARNING")
                         minus = cards[0].find_element(By.CSS_SELECTOR, "button.cart-item__quantityBtnMinus")
                         driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", minus)
                         minus.click()
                         removed += 1
-                        time.sleep(2.5)
+                        for _wait in range(30):  # up to ~15 s for the count / card to change
+                            time.sleep(0.5)
+                            now = driver.execute_script(state_js)
+                            if now != before and "?" not in (now or "").split("|"):
+                                break
+                        time.sleep(1.5)  # a click right after an update is ignored
                     except Exception:
-                        break
+                        time.sleep(2)  # the card re-rendered under us: look again
 
             # Never claim a clean cart without checking: cart checkout would order whatever is left.
             driver.get(cart_url)
@@ -3561,6 +3573,16 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
                 raise CheckoutRequestError(f"pause_seconds must be from 0 to {bulk_runner.MAX_PAUSE_SECONDS}.")
 
             plan = bulk_runner.plan_orders(total_units, units_per_order, accounts)
+            # 9 Dec 2026 demo: Amazon refuses / switches to card a repeat COD order of the same item on the same account
+            # (order 3 of a 10-order bulk on 2 profiles). Real Amazon COD bulks get one order per profile.
+            per_profile = max((sum(1 for o in plan if o["account"] == a) for a in accounts), default=0)
+            if (brand_key == "amazon" and str(data.get("payment_method", "")).lower() == "cod"
+                    and data.get("rehearsal") is not True and per_profile > 1):
+                raise CheckoutRequestError(
+                    f"Amazon: this plan puts {per_profile} Cash-on-Delivery orders of the same item on one profile; Amazon "
+                    "does not accept repeat COD orders on the same account (it drops them or switches to the saved card). "
+                    "Use Units per order (up to 10) "
+                    "so each profile gets one order, or add profiles.")
             order_reqs = []
             for order in plan:
                 payload = {**data, "account": order["account"], "quantity": order["quantity"], "confirm_auto_place": True}

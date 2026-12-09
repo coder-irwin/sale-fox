@@ -149,6 +149,16 @@ class AmazonPaymentSystem(BasePaymentSystem):
             if self._click_label(driver, "place your order") or self._click_label(driver, "place order"):
                 clicked = True
                 break
+            # 9 Dec 2026 demo: on a repeat order of the same item on the same account Amazon dropped COD and switched
+            # the checkout to the saved card ("Pay with credit card **0009"). Never pay that way; say why.
+            card_button = driver.execute_script(
+                "return [...document.querySelectorAll('input[type=submit],button,span.a-button-text')].filter(e => e.offsetParent)"
+                ".map(e => (e.innerText || e.value || '').trim()).find(t => /^pay with .*card/i.test(t)) || ''")
+            if card_button:
+                raise RuntimeError(
+                    f"Amazon switched this order from Cash on Delivery to the saved card ('{card_button}'): Amazon offers no "
+                    "COD for a repeat order of this item on this account right now. Nothing was ordered or paid. Use another "
+                    "profile, or put the units in one order (Units per order).")
         if not clicked:
             raise RuntimeError("Amazon's 'Place your order' button was not found. Nothing was ordered.")
         else:

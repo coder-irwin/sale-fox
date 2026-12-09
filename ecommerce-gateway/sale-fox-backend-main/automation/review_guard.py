@@ -32,7 +32,7 @@ logger = logging.getLogger("ReviewGuard")
 FINAL_RE = re.compile(
     r"\b(place\s+(your\s+)?order|confirm\s+(your\s+)?order|pay\s+now|pay\s*(₹|rs\.?|inr)\s*[\d,]|"
     r"complete\s+(your\s+)?(order|purchase|payment)|verify\s*(and|&)\s*pay|submit\s+order|proceed\s+to\s+pay\b|"
-    r"buy\s+and\s+pay|show\s+qr\s+code|generate\s+qr\s+code|pay\s+with\s+(net\s*banking|upi))",  # Amazon: "Pay with Net Banking"  # Flipkart desktop UPI: revealing the payment QR = the pay step
+    r"buy\s+and\s+pay|show\s+qr\s+code|generate\s+qr\s+code|pay\s+with\s+(net\s*banking|upi|(credit\s+|debit\s+)?card))",  # Amazon: "Pay with Net Banking"  # Flipkart desktop UPI: revealing the payment QR = the pay step
     re.I,
 )
 ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf"  # W3C web element reference

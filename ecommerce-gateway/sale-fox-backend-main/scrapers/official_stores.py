@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -45,12 +46,18 @@ def _session(referer: str) -> requests.Session:
 
 
 def _get(s: requests.Session, url: str, **kw) -> requests.Response:
-    try:
-        r = s.get(url, timeout=TIMEOUT, **kw)
-    except requests.Timeout as exc:
-        raise StoreError("STORE_NOT_REACHABLE", f"{url} timed out") from exc
-    except requests.RequestException as exc:
-        raise StoreError("STORE_NOT_REACHABLE", f"{url} not reachable: {exc.__class__.__name__}") from exc
+    # 9 Dec 2026: apple.com answered slowly once ("Read timed out"); one retry before giving up.
+    for attempt in range(2):
+        try:
+            r = s.get(url, timeout=TIMEOUT, **kw)
+            break
+        except requests.Timeout as exc:
+            if attempt == 1:
+                raise StoreError("STORE_NOT_REACHABLE", f"{url} timed out") from exc
+        except requests.RequestException as exc:
+            if attempt == 1:
+                raise StoreError("STORE_NOT_REACHABLE", f"{url} not reachable: {exc.__class__.__name__}") from exc
+        time.sleep(1.5)
     _check(r)
     return r
 

@@ -253,15 +253,130 @@ class CancelRetryTests(unittest.TestCase):
 
         with patch.dict(oc.CANCELLERS, {"Flipkart": flaky}), patch("unified_automation.get_engine", return_value=Eng()), \
                 patch("order_log.update_order") as upd, patch("order_tracking.refresh"), patch("order_cancel.time.sleep"):
-            oc.cancel({"store": "Flipkart", "order_id": "OD100000000000000009", "recorded_at": "x", "account": "2"})
+            oc.cancel({"store": "Flipkart", "order_id": "OD100000000000000011", "recorded_at": "x", "account": "2"})
         self.assertEqual(len(calls), 2)
         self.assertEqual(upd.call_args[0][2]["status"], "Cancelled")
-        self.assertEqual(oc.jobs()["OD100000000000000009"]["state"], "done")
+        self.assertEqual(oc.jobs()["OD100000000000000011"]["state"], "done")
 
     def test_jiomart_and_croma_are_cancellable(self):
         import order_cancel as oc
         self.assertTrue({"JioMart", "Croma", "Flipkart", "Amazon"} <= oc.SUPPORTED)
         self.assertEqual(set(oc.CANCELLERS), {"JioMart", "Croma", "Flipkart", "Amazon"})
+
+
+
+class DemoFixesTests(unittest.TestCase):
+    """Issues seen in the 9 Dec 2026 live demo."""
+
+    def test_guard_treats_card_pay_buttons_as_final(self):
+        for label in ("Pay with credit card **0009", "Pay with debit card", "Pay with card"):
+            self.assertTrue(review_guard.FINAL_RE.search(label), label)
+        self.assertIsNone(review_guard.FINAL_RE.search("Add a credit or debit card"))
+
+    def test_amazon_cod_switched_to_card_is_reported_and_never_clicked(self):
+        from payment_systems.amazon_payment import AmazonPaymentSystem
+        system = AmazonPaymentSystem()
+        clicked = []
+
+        class Driver:
+            def execute_script(self, script, *args):
+                return "Pay with credit card **0009" if "pay with" in script else ""
+
+        class Engine:
+            def log(self, *a):
+                pass
+
+        with patch.object(system, "_click_label", side_effect=lambda d, label: label in (
+                "cash on delivery/pay on delivery", "use this payment method") or clicked.append(label) and False), \
+                patch("payment_systems.amazon_payment.time.sleep"):
+            with self.assertRaises(RuntimeError) as ctx:
+                system._pay_cod(Driver(), Engine(), "cable")
+        self.assertIn("switched this order from Cash on Delivery to the saved card", str(ctx.exception))
+        self.assertNotIn("pay with credit card **0009", [c.lower() for c in clicked])
+
+    def test_amazon_repeat_cod_bulk_is_refused_but_rehearsal_and_sets_allowed(self):
+        os.environ["AUTOMATION_CARDS_FILE"] = str(DUMMY_CARDS)
+        app.config.update(TESTING=True)
+        client = tests_support.use_authed_client(app).test_client()
+        engine = ENGINES["amazon"]
+        base = {"product_name": "Cable", "product_url": "", "payment_method": "cod", "accounts": [1, 2],
+                "confirm_bulk": True, "pause_seconds": 0}
+        with engine.lock:
+            engine.state["status"] = "idle"
+        engine.bulk = None
+        with patch("unified_automation.threading.Thread"):
+            r = client.post("/api/automation/amazon/bulk/start", json={**base, "total_units": 10, "units_per_order": 1,
+                                                                        "confirm_total_units": "10"})
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("repeat COD orders", r.get_json()["error"])
+            ok = client.post("/api/automation/amazon/bulk/start", json={**base, "total_units": 10, "units_per_order": 5,
+                                                                         "confirm_total_units": "10"})
+            self.assertEqual(ok.status_code, 202, ok.get_json())  # 2 orders of 5, one per profile
+        engine.bulk = None
+        with engine.lock:
+            engine.state["status"] = "idle"
+
+    def test_official_store_fetch_retries_once(self):
+        import requests
+        from scrapers import official_stores as osx
+        calls = []
+
+        class S:
+            def get(self, url, timeout=None, **kw):
+                calls.append(url)
+                if len(calls) == 1:
+                    raise requests.Timeout("slow")
+                return type("R", (), {"status_code": 200, "text": "ok", "url": url})()
+
+        with patch.object(osx, "_check"), patch.object(osx.time, "sleep"):
+            osx._get(S(), "https://www.apple.com/in/x")
+        self.assertEqual(len(calls), 2)
+
+
+class CartQuantityTests(unittest.TestCase):
+    """9 Dec 2026: JioMart's stepper updates late; Croma's cart has no quantity control."""
+
+    class Button:
+        def __init__(self, page, step):
+            self.page, self.step = page, step
+        def get_attribute(self, name):
+            return None
+        def click(self):
+            self.page.pending = self.step
+
+    class JioPage:
+        def __init__(self, value, cap=10):
+            self.value, self.cap, self.pending, self.reads = value, cap, 0, 0
+        def execute_script(self, script, *args):
+            if "cart-item__quantityControls" not in script:
+                return None
+            self.reads += 1
+            if self.pending and self.reads % 3 == 0:  # the number changes a few reads after the click (spinner first)
+                self.value = max(1, min(self.cap, self.value + self.pending)); self.pending = 0
+            return {"count": 1, "value": self.value if not self.pending else None,
+                    "plus": CartQuantityTests.Button(self, 1), "minus": CartQuantityTests.Button(self, -1)}
+
+    def test_jiomart_stepper_waits_for_slow_update(self):
+        import bulk_quantity as bq
+        page = self.JioPage(1)
+        with patch.object(bq.time, "sleep"):
+            self.assertEqual(bq.set_checkout_quantity(page, "JioMart", 3, "cable"), 3)
+            self.assertEqual(page.value, 3)
+            self.assertEqual(bq.set_checkout_quantity(page, "JioMart", 1, "cable"), 1)
+
+    def test_jiomart_cap_is_reported(self):
+        import bulk_quantity as bq
+        page = self.JioPage(1, cap=3)
+        with patch.object(bq.time, "sleep"), self.assertRaises(bq.BulkQuantityError) as ctx:
+            bq.set_checkout_quantity(page, "JioMart", 4, "cable")
+        self.assertIn("kept the quantity at 3", str(ctx.exception))
+
+    def test_croma_without_quantity_control_says_one_per_order(self):
+        import bulk_quantity as bq
+        with patch.object(bq, "_find_visible_quantity_elements", return_value=[]), patch.object(bq.time, "sleep"), \
+                self.assertRaises(bq.BulkQuantityError) as ctx:
+            bq.set_checkout_quantity(object(), "Croma", 2, "cable")
+        self.assertIn("1 unit per order", str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -94,5 +94,6 @@ The dashboard in Chrome receives the session cookie (HttpOnly, Strict); search (
 | S13 | Approval bar showed the struck-through "MRP Total" (₹1,199) instead of the amount charged (₹199) | the payment step's own total first; "to pay" and line-start "Total" only | live JioMart run shows ₹199 |
 | S14 | Order number read from hidden page code | visible text + success URL only | `OrderIdReadingTests` |
 | S15 | New screen recordings and evidence screenshots show real phones / addresses / GSTINs | `.gitignore` excludes `analysis/recordings/`, evidence images and videos; `tools/publish_github.py` masks identifiers and refuses to push when any remain (it stopped a 9 Dec push over two address lines) | publish dry run + push 9 Dec; CI secrets-guard success |
+| S16 | Sharing the dashboard over a tunnel publishes it to the internet; one shared token gives full access, including approving orders | only via `tools/share_tunnel.sh`: sign-in mode (`SALEFOX_REQUIRE_LOGIN=1`), tunnel host + origin allowlisted, nothing else exposed; rotate the token after sharing | live 9 Dec: no sign-in → /login, API 401, wrong token 401, signed in 200 |
 
 `test_security.py` 18 / 18 still pass (9 Dec).

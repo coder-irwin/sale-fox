@@ -18,14 +18,18 @@
 ## Store limits (by design; the bot reports the store's reason)
 | Store | Limit |
 |---|---|
-| Amazon | Repeating the same COD order on one account within minutes is silently not created; UPI / net banking create the order before payment ("Payment Failed" if abandoned); occasional JavaScript challenge → slower browser fallback |
+| Amazon | A repeat COD order of the same item on one account is not created or is switched to the saved card (9 Dec demo), so a real COD bulk gets one order per profile (use Units per order); COD can be off for 2+ units of a cheap item; UPI / net banking create the order before payment ("Payment Failed" if abandoned); occasional JavaScript challenge → slower browser fallback |
 | Flipkart | Payment methods vary per order (COD / UPI "Unavailable" for high value or some items; no net banking for some low-value orders); search may say "in stock" while out of stock for 110058; "Saved for later" does not load in the hidden browser; sellers may cancel phone orders "as per seller policy restrictions applicable to this brand" (seen with a GST invoice); "Minutes" listings ask for a location |
-| JioMart | Per-customer limits ("Max limit reached"); two cart layouts (handled) |
-| Croma | No COD; stock per delivery location; accepts any text as GST Number (we only send valid GSTINs); choosing a net-banking bank starts payment ("Payment Pending" if abandoned; approval asked before the click) |
+| JioMart | Per-customer limits ("Max limit reached"); per-order caps (3 of a cable); COD on the cart may be offered at 1 unit only (offered for 2 at 13:23, not at 13:33 on 9 Dec); two cart layouts (handled) |
+| Croma | No COD; 1 unit per order (the cart has no quantity control, 9 Dec); stock per delivery location; accepts any text as GST Number (we only send valid GSTINs); choosing a net-banking bank starts payment ("Payment Pending" if abandoned; approval asked before the click) |
 | Reliance | Plain HTTP blocked (search via the browser profile); no COD on low-value items; delivery to the PIN checked only after Pay Now; card check impossible (card form only after Pay Now) |
 | All | One checkout per store at a time (bulk is sequential); bank login / OTP open a real window on the second screen; Docker image has no checkout / tracking |
 
 ## Fixed (recent)
+9 Dec afternoon (client demo): Amazon COD switched to card on a repeat order (reported, plan refused), card "Pay with"
+buttons in the guard, JioMart cart quantity + total at approval, JioMart cart clean-up of multi-unit lines, clear
+Croma 1-per-order message, Apple fetch retry, expired-session banner. Details: [DEMO_ISSUES_2026-12-09](../analysis/DEMO_ISSUES_2026-12-09.md) (local).
+
 Amazon UPI ("Scan and Pay"), Croma GST filled and verified live, Reliance [client locality] address, Flipkart profile 4 PIN,
 sponsored title prefixes, offers speed (parallel + cache), Amazon net banking / COD buttons appearing late, JioMart /
 Croma dashboard cancel, Flipkart cancel timing + retry, JioMart tracking of `JM…` orders, Croma cart bounce retried
