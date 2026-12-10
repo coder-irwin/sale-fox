@@ -338,11 +338,19 @@ class AutomationEngine:
             message = "The checkout Chrome window was closed or lost during the run. Nothing was ordered. Start again and keep that window open."
             self.driver = None
             self.driver_account = None
+        elif "receiving message from renderer" in lowered or "timeout: timed out" in lowered:
+            # 10 Dec 2026: raw "Message: timeout: Timed out receiving message from renderer: 44.986" reached the user
+            message = (f"The {self.brand} page stopped responding (the browser timed out). Nothing was ordered; "
+                       "start again (a bulk run retries this once by itself).")
+        elif "net::err_" in lowered:
+            # 10 Dec 2026: raw "net::ERR_NAME_NOT_RESOLVED" (the network was fine a minute later)
+            message = (f"Network problem while opening {self.brand} (the site could not be reached for a moment). "
+                       "Nothing was ordered; start again (a bulk run retries this once by itself).")
         else:
             message = message.split("\nStacktrace:")[0].strip()
         cod_missing = ("cash on delivery" in message.lower() and any(
             k in message.lower() for k in ("did not show", "unavailable", "not available", "not offered")))
-        if cod_missing and "switched this order" not in message:
+        if cod_missing and "switched this order" not in message and "on this account" not in message:
             qty = int((self.run_context or {}).get("quantity") or 1)
             message = (f"COD not available: {self.brand} offers no Cash on Delivery for this item right now "
                        "(online payment only)" + (f" for {qty} units in one order; try fewer units per order" if qty > 1 else "")
@@ -858,17 +866,43 @@ return [...document.querySelectorAll('button')].find(b => b.offsetParent &&
   (b.innerText || '').replace(/\\s+/g, ' ').trim().toLowerCase() === want) || null;"""
 
 
+_JIOMART_CARD_CSS = "div.cart-item__productCard"
+
+
+def _jiomart_cart_ready(driver, timeout: float = 20):
+    """10 Dec 2026: JioMart draws its cart 2-4 s after the page loads (header and recommendations first, items later).
+    Deciding earlier made the clean-up see an empty cart and the layout check take the wrong path. Waits for item cards
+    or "Your cart is empty"; returns the number of items (0 = empty) or None if neither appeared."""
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            cards = [c for c in driver.find_elements(By.CSS_SELECTOR, _JIOMART_CARD_CSS) if c.is_displayed()]
+            if cards:
+                time.sleep(1)  # let the rest of the cart (pay buttons, totals) finish
+                return len([c for c in driver.find_elements(By.CSS_SELECTOR, _JIOMART_CARD_CSS) if c.is_displayed()])
+            if "your cart is empty" in (driver.execute_script("return document.body ? document.body.innerText : ''") or "").lower():
+                return 0
+        except Exception:  # noqa: BLE001  (page still loading)
+            pass
+        time.sleep(0.5)
+    return None
+
+
 def _jiomart_scheduled_cart(driver, engine: AutomationEngine) -> bool:
     """JioMart 'scheduled delivery' carts (seen 9 Dec 2026 for a ₹199 cable) have no 'Proceed to pay': they show
     'Pay cash on delivery' (places the order right there) and 'Pay online' (opens JioOnePay). False for normal carts."""
     cod = online = None
-    for _ in range(20):
+    _jiomart_cart_ready(driver)
+    proceed_seen = 0
+    for _ in range(24):
         cod = driver.execute_script(_JIOMART_PAY_BUTTON_JS, "pay cash on delivery")
         online = driver.execute_script(_JIOMART_PAY_BUTTON_JS, "pay online")
         if cod is not None or online is not None:
             break
         if driver.execute_script(_JIOMART_PAY_BUTTON_JS, "proceed to pay") is not None:
-            return False
+            proceed_seen += 1
+            if proceed_seen >= 4:  # still the normal cart after ~2 s: it is not a scheduled-delivery cart
+                return False
         time.sleep(0.5)
     if cod is None and online is None:
         return False
@@ -1762,6 +1796,19 @@ def run_croma_pipeline(
             engine.state["current_step"] = 4
             engine.state["progress"] = 75
         engine.log("Configuring Croma shipping details from local settings or the browser profile.", "ACTION")
+        # 10 Dec 2026, profile 2: checkout said "Add Address · Looks like there's no billing address", yet a delivery-mode
+        # radio was taken for a saved address and the run waited 60 s for a payment page. Stop with the real reason.
+        for _ in range(6):
+            page_text = driver.execute_script("return document.body ? document.body.innerText : ''") or ""
+            if re.search(r"looks like there.{1,3}s no .{0,20}address", page_text, re.I):
+                account = (engine.run_context or {}).get("account", "?")
+                raise RuntimeError(f"Croma's checkout shows no delivery address for profile {account} ('Add Address'; "
+                                   "seen 10 Dec when the saved address was not the default). Set the address as default "
+                                   "once on Croma (My Account → My Addresses → Set as default) and start again. "
+                                   "Nothing was ordered.")
+            if re.search(r"deliver(ing)? to|shipping address", page_text, re.I) and "add address" not in page_text.lower():
+                break
+            time.sleep(1)
 
         # Handle 'Shipping Address' modal (Image 2)
         try:
@@ -2166,6 +2213,7 @@ def run_flipkart_pipeline(
                 how = "mouse-event click"
             engine.log(f"Clicked '{buy_el.text.strip() or wanted.title()}' on Flipkart ({how}).", "SUCCESS")
             buy_clicked = True
+        buy_now_quantity = False
         if quantity > 1:
             # A dead "Add to cart" stays on screen when the variant cannot be bought here (8 Dec 2026, profile 4:
             # "Out of stock · Not deliverable in your location"). Say so instead of failing later at the cart.
@@ -2205,7 +2253,26 @@ def run_flipkart_pipeline(
                 buy_clicked = True
                 time.sleep(2)
             else:
-                engine.log("No 'Add to cart' button or cart icon on the Flipkart page.", "INFO")
+                # 10 Dec 2026 (B7): Buy-Now-only listings (e.g. a ₹159 cable) have no cart button at all. Use Buy Now
+                # and set the quantity on the order summary instead (Flipkart shows a 'Qty' picker there too).
+                # same finder as single orders: Flipkart's "Buy now" is not a <button> (10 Dec 2026 re-run)
+                found = [el for el in driver.find_elements(
+                    By.XPATH, f"//*[starts-with({upper}, 'BUY NOW') and string-length(normalize-space(.)) < 40]") if el.is_displayed()]
+                inner = [el for el in found if not any(
+                    other is not el and el.id in [c.id for c in other.find_elements(By.XPATH, "./ancestor::*")] for other in found)]
+                buy_now = (inner or found or [None])[0]
+                if buy_now is not None:
+                    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", buy_now)
+                    try:
+                        ActionChains(driver).move_to_element(buy_now).click().perform()
+                    except Exception:
+                        driver.execute_script("arguments[0].click();", buy_now)
+                    engine.log("No cart button on this Flipkart listing: used 'Buy now'; the quantity is set on the order summary.", "ACTION")
+                    buy_clicked = True
+                    buy_now_quantity = True
+                    time.sleep(3)
+                else:
+                    engine.log("No 'Add to cart' button or cart icon on the Flipkart page.", "INFO")
         else:
             engine.log(f"No '{wanted.title()}' button on the Flipkart page; checking whether checkout is already open.", "INFO")
 
@@ -2271,9 +2338,17 @@ def run_flipkart_pipeline(
         else:
             time.sleep(3.0)
 
-        if quantity > 1:
+        if quantity > 1 and buy_now_quantity:
+            for _ in range(10):
+                if flipkart_checkout_started():
+                    break
+                time.sleep(1)
+            set_checkout_quantity(driver, "Flipkart", quantity, product_name)
+            engine.log(f"Verified the Flipkart order-summary quantity: {quantity}.", "SUCCESS")
+        elif quantity > 1:
             if not buy_clicked:
-                raise RuntimeError("Could not add the Flipkart item to cart; checkout was stopped.")
+                raise RuntimeError("Could not add the Flipkart item to cart (this listing has no cart or Buy now button); "
+                                   "checkout was stopped.")
             driver.get("https://www.flipkart.com/viewcart")
             time.sleep(2.5)
             _flipkart_cart_only(driver, engine, product_name)
@@ -2809,35 +2884,48 @@ def run_generic_store_pipeline(
 
             # JioMart has no Remove control: each item card has a quantity stepper and "−" at quantity 1 removes it
             # (observed 7 Dec 2026: div.cart-item__productCard > button.cart-item__quantityBtnMinus, no pop-up).
-            jiomart_cards = "div.cart-item__productCard"
+            jiomart_cards = _JIOMART_CARD_CSS
             if brand_name.lower() == "jiomart":
-                # 9 Dec 2026: a line of 3 was not emptied: JioMart updates the count seconds after each "−" (a spinner
-                # in between) and ignores a click made during that update. Wait for each change before the next click.
-                state_js = ("return [...document.querySelectorAll('div.cart-item__productCard')].filter(e => e.offsetParent)"
-                            ".map(e => ((e.querySelector('.cart-item__quantityDisplay') || {}).innerText || '?').trim()).join('|')")
-                for _ in range(30):
-                    cards = [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
-                    if not cards:
-                        break
-                    try:
-                        before = driver.execute_script(state_js)
-                        engine.log(f"Removing from the JioMart cart (not part of this order): {cards[0].text.splitlines()[0][:80]}", "WARNING")
-                        minus = cards[0].find_element(By.CSS_SELECTOR, "button.cart-item__quantityBtnMinus")
-                        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", minus)
-                        minus.click()
-                        removed += 1
-                        for _wait in range(30):  # up to ~15 s for the count / card to change
-                            time.sleep(0.5)
-                            now = driver.execute_script(state_js)
-                            if now != before and "?" not in (now or "").split("|"):
-                                break
-                        time.sleep(1.5)  # a click right after an update is ignored
-                    except Exception:
-                        time.sleep(2)  # the card re-rendered under us: look again
+                _jiomart_cart_ready(driver)
+                def _jiomart_remove_all():
+                    nonlocal removed
+                    # 9 Dec 2026: a line of 3 was not emptied: JioMart updates the count seconds after each "−" (a spinner
+                    # in between) and ignores a click made during that update. Wait for each change before the next click.
+                    state_js = ("return [...document.querySelectorAll('div.cart-item__productCard')].filter(e => e.offsetParent)"
+                                ".map(e => ((e.querySelector('.cart-item__quantityDisplay') || {}).innerText || '?').trim()).join('|')")
+                    for _ in range(30):
+                        cards = [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]
+                        if not cards:
+                            break
+                        try:
+                            before = driver.execute_script(state_js)
+                            engine.log(f"Removing from the JioMart cart (not part of this order): {cards[0].text.splitlines()[0][:80]}", "WARNING")
+                            minus = cards[0].find_element(By.CSS_SELECTOR, "button.cart-item__quantityBtnMinus")
+                            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", minus)
+                            minus.click()
+                            removed += 1
+                            for _wait in range(30):  # up to ~15 s for the count / card to change
+                                time.sleep(0.5)
+                                now = driver.execute_script(state_js)
+                                if now != before and "?" not in (now or "").split("|"):
+                                    break
+                            time.sleep(1.5)  # a click right after an update is ignored
+                        except Exception:
+                            time.sleep(2)  # the card re-rendered under us: look again
+
+                _jiomart_remove_all()
 
             # Never claim a clean cart without checking: cart checkout would order whatever is left.
             driver.get(cart_url)
             time.sleep(4)
+            if brand_name.lower() == "jiomart":
+                _jiomart_cart_ready(driver)
+                if [c for c in driver.find_elements(By.CSS_SELECTOR, jiomart_cards) if c.is_displayed()]:
+                    engine.log("JioMart still shows items after the clean-up; removing them once more.", "INFO")
+                    _jiomart_remove_all()
+                    driver.get(cart_url)
+                    time.sleep(4)
+                    _jiomart_cart_ready(driver)
             if brand_name == "Amazon":
                 left = _amazon_active_cart_items(driver)
             else:
@@ -2995,7 +3083,13 @@ def run_generic_store_pipeline(
             engine.log(f"'{product_name}' is in the {brand_name} cart.", "SUCCESS")
             if quantity > 1:
                 set_checkout_quantity(driver, brand_name, quantity, product_name)
-                engine.log(f"Verified the {brand_name} cart quantity: {quantity}.", "SUCCESS")
+                # 10 Dec 2026: Reliance showed 2 in the cart but Qty 1 at checkout: the change had not been saved.
+                # Reload the cart and verify again (set_checkout_quantity re-sets it if the store reverted it).
+                time.sleep(3)
+                driver.get(cart_url)
+                time.sleep(5)
+                set_checkout_quantity(driver, brand_name, quantity, product_name)
+                engine.log(f"Verified the {brand_name} cart quantity: {quantity} (also after reloading the cart).", "SUCCESS")
             if brand_name == "JioMart":
                 _jiomart_gst(driver, engine, str((engine.run_context or {}).get("gst_number") or "").strip().upper())
             continue_from_bulk_cart(driver, engine, brand_name)
@@ -3184,6 +3278,21 @@ CHECKOUT_DISABLED = {
 ACTIVE_RUN_STATUSES = {"starting", "running", "awaiting_otp", "awaiting_upi_qr", "awaiting_bank", "awaiting_confirmation"}
 
 
+def _bulk_rule_check(brand_key: str, data: dict, total, per_order, accounts) -> dict:
+    import store_rules
+    from accounts import load_accounts
+    try:
+        configured = [e["account"] for e in load_accounts().get(brand_key, [])]
+    except (OSError, ValueError):
+        configured = []
+    try:
+        unit_price = float(data.get("expected_price") or data.get("unit_price") or 0) or None
+    except (TypeError, ValueError):
+        unit_price = None
+    return store_rules.check_plan(brand_key, str(data.get("payment_method") or ""), total, per_order, accounts,
+                                  configured, unit_price, rehearsal=data.get("rehearsal") is True)
+
+
 def bulk_batch_active(engine: AutomationEngine) -> bool:
     batch = getattr(engine, "bulk", None)
     return bool(batch and batch.get("status") == "running")
@@ -3368,6 +3477,7 @@ def begin_run(engine: AutomationEngine, req: dict, batch: str = "") -> bool:
             "auto_approve_max_total": req.get("auto_approve_max_total"),
             "expected_price": req.get("expected_price"),
             "card_form_check": req.get("card_form_check", False),
+            "rehearsal": bool(req.get("rehearsal")),
             "bank_name": req.get("bank_name", ""),
         }
     profile = req["profile"]
@@ -3537,6 +3647,13 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
         return jsonify({"status": "started", "brand": engine.brand, "account": req["account"]}), 202
 
     # ---------------- Bulk purchasing (PRD 3.3) ----------------
+    @routes.post("/bulk/check")
+    def bulk_check():
+        """Instant check of a bulk plan while the person types: errors, warnings with the store's reason, smart plan."""
+        data = read_json_object() or {}
+        accounts = [a for a in (data.get("accounts") or []) if isinstance(a, int) and not isinstance(a, bool)]
+        return jsonify(_bulk_rule_check(brand_key, data, data.get("total_units"), data.get("units_per_order"), accounts))
+
     @routes.post("/bulk/start")
     def bulk_start():
         import bulk_runner
@@ -3576,16 +3693,11 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
                 raise CheckoutRequestError(f"pause_seconds must be from 0 to {bulk_runner.MAX_PAUSE_SECONDS}.")
 
             plan = bulk_runner.plan_orders(total_units, units_per_order, accounts)
-            # 9 Dec 2026 demo: Amazon refuses / switches to card a repeat COD order of the same item on the same account
-            # (order 3 of a 10-order bulk on 2 profiles). Real Amazon COD bulks get one order per profile.
-            per_profile = max((sum(1 for o in plan if o["account"] == a) for a in accounts), default=0)
-            if (brand_key == "amazon" and str(data.get("payment_method", "")).lower() == "cod"
-                    and data.get("rehearsal") is not True and per_profile > 1):
-                raise CheckoutRequestError(
-                    f"Amazon: this plan puts {per_profile} Cash-on-Delivery orders of the same item on one profile; Amazon "
-                    "does not accept repeat COD orders on the same account (it drops them or switches to the saved card). "
-                    "Use Units per order (up to 10) "
-                    "so each profile gets one order, or add profiles.")
+            # 10 Dec 2026: the same store rules as the order window's live check (store_rules.py), so the backend refuses
+            # exactly what the window marks as impossible (Croma >1 per order, profiles not set up, Amazon repeat COD...).
+            checked = _bulk_rule_check(brand_key, data, total_units, units_per_order, accounts)
+            if checked["errors"]:
+                raise CheckoutRequestError(" ".join(checked["errors"]))
             order_reqs = []
             for order in plan:
                 payload = {**data, "account": order["account"], "quantity": order["quantity"], "confirm_auto_place": True}

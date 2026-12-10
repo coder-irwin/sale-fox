@@ -53,3 +53,4 @@ tools/client_setup.json
 **/cards.local.json
 **/*.bak-*
 **/data/signin_status.json
+/.dev/

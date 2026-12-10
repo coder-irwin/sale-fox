@@ -132,8 +132,98 @@ class AmazonPaymentSystem(BasePaymentSystem):
                 return False
         return False
 
+    _PRIME_UPSELL_JS = r"""
+const text = document.body ? document.body.innerText : '';
+if (!/sign up for prime|prime lite|join prime/i.test(text) || !/\/offers/.test(location.pathname + location.search)
+    && !/select "not right now"/i.test(text)) return null;
+const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+const byId = document.getElementById('noThanksCtaButtonId');
+const candidates = [byId, ...document.querySelectorAll('a, button, span, input[type=submit]')]
+  .filter(e => e && vis(e) && /^(no thanks|not right now)$/i.test((e.innerText || e.value || '').trim()));
+return candidates[0] || 'UPSELL_WITHOUT_DECLINE';
+"""
+
+    def _decline_prime_upsell(self, driver, engine) -> bool:
+        """10 Dec 2026: on profile 2 Amazon inserts a Prime Lite sign-up step ('/offers': "Sign up for Prime or select
+        'Not right now' to continue checking out", "Join Prime Lite" ₹799/year). Only its own decline control
+        ("No Thanks" / "Not right now") is ever clicked; "Join" is never touched. True when it declined."""
+        try:
+            target = driver.execute_script(self._PRIME_UPSELL_JS)
+        except Exception:
+            return False
+        if not target:
+            return False
+        if target == "UPSELL_WITHOUT_DECLINE":
+            raise RuntimeError("Amazon shows a Prime sign-up step without a 'No Thanks' option. Nothing was ordered; "
+                               "decline it once in the window (never join) and start again.")
+        if isinstance(target, str):  # anything else the page answered is not a control to click
+            return False
+        label = (target.text or target.get_attribute("value") or "").strip()
+        if re.search(r"join|subscribe|start", label, re.I):  # belt and braces: never a sign-up control
+            raise RuntimeError("Amazon's Prime step could not be declined safely. Nothing was ordered.")
+        context = getattr(engine, "run_context", None)
+        if not isinstance(context, dict):
+            context = {}
+        tries = int(context.get("prime_declines") or 0) + 1
+        context["prime_declines"] = tries
+        if tries > 3:
+            raise RuntimeError("Amazon kept showing its Prime sign-up step after 'No Thanks' and 'Next step'. Nothing was "
+                               "ordered; continue once in the window (choose No Thanks, never Join) and start again.")
+        from selenium.webdriver.common.action_chains import ActionChains
+
+        def real_click(element) -> None:  # 10 Dec 2026: script clicks on these spans were ignored; mouse clicks work
+            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", element)
+            time.sleep(0.4)
+            try:
+                ActionChains(driver).move_to_element(element).click().perform()
+            except Exception:
+                driver.execute_script("arguments[0].click();", element)
+
+        real_click(target)
+        engine.log("Amazon offered Prime Lite at checkout: chose 'No Thanks' (nothing joined).", "ACTION")
+        time.sleep(2)
+        # Declining only closes the offer; the page stays on '/offers' until its 'Next step' is pressed ("You'll still
+        # have a chance to review and edit your order before it's final"). Pressed only when nothing Prime is ticked;
+        # the final 'Place your order and pay' stays behind the approval pause.
+        nxt = driver.execute_script(self._NEXT_STEP_JS)
+        if nxt == "PRIME_SELECTED":
+            raise RuntimeError("Amazon's checkout has a Prime option selected. Nothing was ordered; untick it in the window.")
+        if nxt and not isinstance(nxt, str):
+            real_click(nxt)
+            engine.log("Pressed Amazon's 'Next step' to the order review (nothing is ordered here).", "ACTION")
+            time.sleep(4)
+        return True
+
+    _NEXT_STEP_JS = r"""
+if (!/\/offers/.test(location.pathname)) return false;
+const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+const primeTicked = [...document.querySelectorAll('input[type=radio], input[type=checkbox]')]
+  .some(e => e.checked && /prime/i.test(((e.closest('label, div') || e).innerText || '').slice(0, 200)));
+if (primeTicked) return 'PRIME_SELECTED';
+const label = document.getElementById('checkout-secondary-continue-button-id-announce');
+if (!label || !vis(label) || !/next step/i.test(label.innerText || '')) return false;
+return label.closest('.a-button') || label;  // clicked with a real mouse click by the caller
+"""
+
+    _COD_UNAVAILABLE_JS = r"""
+const t = (document.body ? document.body.innerText : '').replace(/\s+/g, ' ');
+const i = t.search(/cash on delivery\/pay on delivery/i);
+return i >= 0 && /^.{0,160}unavailable/i.test(t.slice(i, i + 200));
+"""
+
     def _pay_cod(self, driver, engine, product_name: str) -> bool:
         engine.log("Selecting Amazon Cash on Delivery / Pay on Delivery...", "ACTION")
+        self._decline_prime_upsell(driver, engine)
+        try:
+            cod_off = bool(driver.execute_script(self._COD_UNAVAILABLE_JS))
+        except Exception:
+            cod_off = False
+        if cod_off:
+            # 10 Dec 2026, profile 2: "Cash on Delivery/Pay on Delivery … Unavailable for this payment" while an earlier
+            # COD order of the same item was still open on that account; the old code "selected" it and failed later.
+            raise RuntimeError("COD not available on this account: Amazon marks Cash on Delivery 'Unavailable' for this "
+                               "order (often because an earlier COD order of the same item is still open on this "
+                               "account). Nothing was ordered; use another profile or another payment method.")
         selected = (
             self._click_label(driver, "cash on delivery/pay on delivery")
             or self._click_label(driver, "pay on delivery")
@@ -147,6 +237,7 @@ class AmazonPaymentSystem(BasePaymentSystem):
         clicked = False
         for _ in range(12):  # the button can appear late (9 Dec 2026, profile 2): look for up to ~12 s
             time.sleep(1)
+            self._decline_prime_upsell(driver, engine)
             if self._click_label(driver, "place your order") or self._click_label(driver, "place order"):
                 clicked = True
                 break
@@ -264,6 +355,7 @@ class AmazonPaymentSystem(BasePaymentSystem):
         # The button can appear a moment after "Use this payment method" (9 Dec 2026, profile 2): look for up to 12 s.
         clicked = False
         for _ in range(12):
+            self._decline_prime_upsell(driver, engine)
             if (self._click_label(driver, "pay with net banking") or self._click_label(driver, "pay with upi")
                     or self._click_label(driver, "place your order and pay") or self._click_label(driver, "place your order")
                     or self._click_label(driver, "pay now")):

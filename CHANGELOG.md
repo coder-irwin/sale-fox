@@ -1,4 +1,13 @@
 # Changelog
+## 2026-12-10 — Rehearsal matrix + fixes (analysis/rehearsal_2026-12-10/REPORT.md)
+- Quantity re-checked after reloading the cart and on the checkout page; totals far below units × price are flagged.
+- Bulk card checks continue to the next profile; JioMart waits for its cart to draw; Amazon Prime step declined
+  ("No Thanks" + "Next step", never "Join"); Amazon COD "Unavailable" reported at once; Croma missing address reported.
+- Plain messages for browser hangs / network errors (bulk retries once); single orders honour "rehearsal".
+- Flipkart several units per order on Buy-Now-only listings (quantity set on the order summary).
+- `store_rules.py` + `/bulk/check` + `/api/store-rules`: the order window and the backend share one set of store rules;
+  instant errors / warnings / smart plan while typing; all set-up profiles ticked by default; ordering from the compare
+  panel on every store; tidier order window. Tests: 331 backend + 25 browser.
 ## 2026-12-09 (night) — Phase 0: Account Setup page
 - New sidebar page **Account Setup** (first-run): store accounts with per-store guides, live GSTIN check, Sign in in the
   profile's window with automatic signed-in detection, Check; cards (last 4 + where saved); payment defaults; email +

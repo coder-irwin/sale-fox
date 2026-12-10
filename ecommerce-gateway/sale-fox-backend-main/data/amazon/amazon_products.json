@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "title": "Portronics Type C Cable 1 m (Amazon listing)",
+    "price": "₹127",
+    "price_num": 127.0,
+    "url": "https://www.amazon.in/dp/B0DRCKMGW5",
+    "in_stock": true,
+    "seller": "Amazon",
+    "brand": "Generic",
+    "_match": "exact",
+    "_source_brand": "amazon"
+  }
+]

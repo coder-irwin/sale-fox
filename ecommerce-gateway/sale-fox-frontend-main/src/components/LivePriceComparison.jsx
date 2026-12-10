@@ -5,14 +5,11 @@ import "./LivePriceComparison.css";
 // Every price per store, read live from each store's product page:
 // listed price, EVERY bank / card / cashback offer with the price after it, best price with an offer,
 // GST invoice (verified, never assumed) and the price after GST input credit. One click to order.
-// Stores where the bot places Cash-on-Delivery orders (verified 6 Dec 2026). JioMart / Reliance offer no COD
-// for these items, Croma refuses automated logins: those rows are for comparison.
-const COD_STORES = new Set(["flipkart", "amazon"]);
-const NO_ORDER = {
-  jiomart: "COD not offered (online pay only)",
-  reliance: "COD not offered (online pay only)",
-  croma: "Compare only",
-};
+// 10 Dec 2026: all 5 stores take orders (rehearsed live). The order window shows each store's own payment methods and
+// rules (Croma: no COD; Reliance: no COD on low-value items) while the person fills it in.
+const ORDER_STORES = new Set(["flipkart", "amazon", "jiomart", "croma", "reliance"]);
+const COD_STORES = new Set(["flipkart", "amazon", "jiomart"]);
+const NO_ORDER = {};
 const inr = (n) =>
   typeof n === "number" && n > 0 ? `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : "—";
 
@@ -179,9 +176,10 @@ export default function LivePriceComparison({ comparisons = [], onOrder }) {
                   ) : "—"}
                 </td>
                 <td>
-                  {onOrder && c.sourceProduct && COD_STORES.has(c.storeId) ? (
-                    <button type="button" className="lpc-btn order" onClick={() => onOrder(c.sourceProduct)}>
-                      Order (COD)
+                  {onOrder && c.sourceProduct && ORDER_STORES.has(c.storeId) ? (
+                    <button type="button" className="lpc-btn order" onClick={() => onOrder(c.sourceProduct)}
+                      title={COD_STORES.has(c.storeId) ? "Cash on Delivery, UPI, card or net banking" : "UPI, card or net banking (no Cash on Delivery)"}>
+                      Order
                     </button>
                   ) : (
                     <span className="lpc-small">{NO_ORDER[c.storeId] || "View only"}</span>

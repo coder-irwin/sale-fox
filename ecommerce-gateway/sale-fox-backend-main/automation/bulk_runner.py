@@ -39,7 +39,8 @@ MAX_TOTAL_UNITS = 500
 MAX_PAUSE_SECONDS = 120
 MAX_RETRIES = 2
 RETRY_BACKOFF = (10.0, 30.0)
-RECOVERABLE = re.compile(r"window was closed|lost|timed? ?out|not reachable|temporar|connection|chrome not reachable", re.I)
+RECOVERABLE = re.compile(r"window was closed|lost|timed? ?out|not reachable|temporar|connection|chrome not reachable|"
+                         r"stopped responding|network problem", re.I)
 FINAL_STATES = {"CONFIRMED", "CANCELLED", "REQUIRES_REVIEW", "REHEARSED"}
 _Thread = threading.Thread  # captured at import: the approval watcher must stay a real thread
 
@@ -267,6 +268,12 @@ def run_batch(
                     detail = (f"Rehearsal: profile {req['account']} reached '{seen['label']}' ({seen['total']}); "
                               "stopped there, nothing was ordered."
                               + (f" Evidence: {Path(rehearse['evidence']).name}" if rehearse.get("evidence") else ""))
+                if notification.get("status") == "Card check passed" and status == "cancelled":
+                    # 10 Dec 2026: card checks stopped the batch after order 1 ("ended as 'cancelled'"): reaching the card
+                    # form IS this mode's final step, so it counts like a rehearsed order and the next profile runs.
+                    state = "REHEARSED"
+                    detail = (f"Card check: profile {req['account']} reached the store's card form; nothing was typed "
+                              "or ordered.")
                 if state == "FAILED" and attempts <= MAX_RETRIES and RECOVERABLE.search(detail or "") and not stop_event.is_set():
                     wait = RETRY_BACKOFF[min(attempts - 1, len(RETRY_BACKOFF) - 1)]
                     _set_item(batch["id"], idx, status="PENDING", detail=f"retry in {wait:.0f}s after: {detail[:200]}")

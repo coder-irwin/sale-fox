@@ -308,7 +308,7 @@ class DemoFixesTests(unittest.TestCase):
             r = client.post("/api/automation/amazon/bulk/start", json={**base, "total_units": 10, "units_per_order": 1,
                                                                         "confirm_total_units": "10"})
             self.assertEqual(r.status_code, 400)
-            self.assertIn("repeat COD orders", r.get_json()["error"])
+            self.assertIn("one Cash on Delivery order of the same item per profile", r.get_json()["error"])
             ok = client.post("/api/automation/amazon/bulk/start", json={**base, "total_units": 10, "units_per_order": 5,
                                                                          "confirm_total_units": "10"})
             self.assertEqual(ok.status_code, 202, ok.get_json())  # 2 orders of 5, one per profile

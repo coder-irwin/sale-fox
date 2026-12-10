@@ -171,7 +171,9 @@ class DashboardE2E(unittest.TestCase):
         self.wait("return (document.querySelector('.lpc')||{}).innerText && !document.querySelector('.lpc').innerText.includes('Reading offers')", 30)
         text = self.js("return document.querySelector('.lpc').innerText")
         self.assertIn("only when paying with HDFC Credit Card", text)
-        self.assertIn("Order (COD)", text)
+        # 10 Dec 2026: every store row with a listing can be ordered (Croma included; was Amazon / Flipkart only)
+        rows = self.js("return [...document.querySelectorAll('.lpc tbody tr')].filter(r => r.querySelector('.lpc-btn.order')).map(r => r.innerText.split('\\n')[0])")
+        self.assertTrue(any("roma" in r for r in rows), rows)
 
     def test_05_approval_pause_ui(self):
         from unified_automation import ENGINES
@@ -256,6 +258,43 @@ class DashboardE2E(unittest.TestCase):
         for name in ("Start bulk purchase", "Pause", "Resume", "Cancel bulk"):
             self.assertIn(name, names)
         self.assertTrue(all(dis for n, dis in labels if n in ("Pause", "Resume", "Cancel bulk")))  # nothing running
+
+    def test_06c_bulk_rules_and_smart_plan_while_typing(self):
+        """10 Dec 2026: the order window checks the plan with the backend's store rules while the person types."""
+        def open_store(store):
+            self.search()
+            self.all_listings()
+            self.js("""const btn=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Order with bot');
+                       for (const b of btn){ let c=b; while(c && !(c.innerText||'').includes('₹')) c=c.parentElement;
+                         if (c && new RegExp(arguments[0],'i').test(c.innerText)) { b.click(); return; } }""", store)
+            self.wait("return document.body.innerText.includes('Bulk purchase (many orders)')")
+
+        def set_input(label, value):
+            self.js("const i=document.querySelector(`[aria-label='${arguments[0]}']`); const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
+                    " s.call(i, arguments[1]); i.dispatchEvent(new Event('input',{bubbles:true}));", label, str(value))
+
+        open_store("flipkart")
+        set_input("Total units", 25)
+        self.wait("return !!document.querySelector('[data-testid=smart-plan]')", 10)
+        plan = self.js("return document.querySelector('[data-testid=smart-plan]').innerText")
+        self.assertIn("Smart plan", plan)
+        self.assertEqual(self.js("return document.querySelector(\"[aria-label='Units per order']\").value"), "9")  # filled by the plan
+        self.js("const r=document.querySelector(\"[aria-label='Rehearsal']\"); if (!r.checked) r.click();")
+        self.assertIn("Rehearsal", self.js("return [...document.querySelectorAll('.section-badge')].map(b=>b.innerText).join(' ')"))
+        self.js("document.querySelector('.samsung-bulk-close, [aria-label=Close]') && document.querySelector('.samsung-bulk-close, [aria-label=Close]').click()")
+        self.home()
+        open_store("croma")
+        self.js("const b=[...document.querySelectorAll('button strong')].find(s=>/^UPI$/i.test(s.innerText)); if (b) b.closest('button').click();")
+        set_input("Total units", 4)
+        set_input("Units per order", 2)
+        self.wait("return [...document.querySelectorAll('.bulk-msg-error')].some(e => e.innerText.includes('at most 1 unit per order'))", 10)
+        self.js("const r=document.querySelector(\"[aria-label='Rehearsal']\"); if (!r.checked) r.click();")
+        self.assertTrue(self.js("return [...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Start rehearsal').disabled"))
+        self.assertFalse(self.js("return document.body.innerText.includes('Payment Card Rotation')"))  # cards only when paying by card
+        self.js("[...document.querySelectorAll('.smart-apply')].forEach(b => b.click())")
+        self.wait("return document.querySelector(\"[aria-label='Units per order']\").value === '1'", 10)
+        self.wait("return ![...document.querySelectorAll('.bulk-msg-error')].length", 10)
+        self.assertFalse(self.js("return [...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Start rehearsal').disabled"))
 
     def test_07_orders_filter_sort_paginate_mask_detail(self):
         self.home()

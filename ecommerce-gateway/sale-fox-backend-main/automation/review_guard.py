@@ -218,6 +218,35 @@ def price_jump(expected_unit, quantity, total):
     if total > expected * 1.15 + 150:
         return (f"PRICE CHECK: the checkout total ₹{total:,.0f} is ₹{total - expected:,.0f} above the searched price "
                 f"₹{expected:,.0f} (+{(total / expected - 1) * 100:.0f}%). The store's price at checkout differs from its listing.")
+    # 10 Dec 2026: a Reliance order of 2 reached checkout as Qty 1 (₹339, not ₹678); a total far BELOW the plan is
+    # just as wrong as one above it.
+    if int(quantity or 1) > 1 and total < expected * 0.65:
+        return (f"QUANTITY CHECK: the checkout total ₹{total:,.0f} is well below {int(quantity)} × ₹{float(expected_unit):,.0f} "
+                f"(₹{expected:,.0f}); the store may have dropped units. Check the quantity before approving.")
+    return None
+
+
+_QTY_PATTERNS = (r"\bQty\s*:?\s*(\d{1,3})\b", r"\bQuantity\s*(?:is|:)\s*(\d{1,3})\b")
+
+
+def checkout_quantities(text: str) -> set:
+    """Quantities the checkout page states ("Qty: 1" Reliance, "Quantity is 1" Amazon). Pack sizes ("1 Unit") ignored."""
+    found = set()
+    for pattern in _QTY_PATTERNS:
+        found.update(int(n) for n in re.findall(pattern, text or "", re.I))
+    return found
+
+
+def quantity_mismatch(text: str, quantity) -> Optional[str]:
+    """Error text when the page states one quantity and it is not the one this order is for."""
+    try:
+        wanted = int(quantity or 1)
+    except (TypeError, ValueError):
+        return None
+    found = checkout_quantities(text)
+    if len(found) == 1 and wanted not in found:
+        return (f"QUANTITY CHECK: the store's checkout shows quantity {found.pop()}, but this order is for {wanted}. "
+                "Stopped before the final step; nothing was ordered.")
     return None
 
 
@@ -235,6 +264,11 @@ def _pause_for_approval(engine, driver, original, label: str) -> None:
         _local.inspecting = False
     engine.approval_event.clear()
     context = getattr(engine, "run_context", None) or {}
+    page_text = str(_script(original, "return document.body ? document.body.innerText.slice(0, 30000) : ''", []) or "")
+    mismatch = quantity_mismatch(page_text, context.get("quantity") or 1)
+    if mismatch:
+        engine.log(mismatch, "ERROR")
+        raise RuntimeError(mismatch)
     cap = context.get("auto_approve_max_total")
     total_value = _rupees(total)
     price_warning = price_jump(context.get("expected_price"), context.get("quantity") or 1, total_value)
@@ -264,6 +298,20 @@ def _pause_for_approval(engine, driver, original, label: str) -> None:
         "Check the live view, then press 'Approve & place order' (or Stop).",
         "HANDOFF",
     )
+    if context.get("rehearsal") and not context.get("batch"):
+        # 10 Dec 2026 (B11): a single order sent as a rehearsal used to wait for approval like a real one. It now stops
+        # here by itself, like bulk rehearsals (whose own watcher stops them; that path is unchanged).
+        time.sleep(2)  # the "Final step reached" bar is visible for a moment
+        with engine.lock:
+            engine.state["final_pending"] = None
+            engine.state["notification"] = {"brand": engine.brand, "status": "Rehearsal passed",
+                                            "reason": f"Reached '{label[:40]}'{' · ' + total if total else ''}; stopped there, "
+                                                      "nothing was ordered.", "time": time.strftime("%H:%M:%S")}
+        engine.log(f"Rehearsal: reached '{label[:40]}'{' (' + total + ')' if total else ''}; stopped there, nothing was "
+                   "submitted.", "ACTION")
+        from unified_automation import AutomationCancelled  # late import (avoid a cycle)
+        engine.cancel_event.set()
+        raise AutomationCancelled("Rehearsal finished at the final step. Nothing was submitted.")
     deadline = time.time() + APPROVAL_TIMEOUT_S
     while time.time() < deadline:
         if engine.cancel_event.is_set():

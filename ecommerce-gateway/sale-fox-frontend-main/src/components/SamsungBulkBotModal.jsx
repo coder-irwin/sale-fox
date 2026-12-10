@@ -541,8 +541,11 @@ export default function SamsungBulkBotModal({ product, onClose }) {
 
   // ---------------- Bulk purchase: many separate orders, one after another (PRD 3.3) ----------------
   const [bulkTotal, setBulkTotal] = useState("");
-  const [bulkPerOrder, setBulkPerOrder] = useState(MAX_BULK_QUANTITY);
+  const [bulkPerOrder, setBulkPerOrder] = useState(1);
+  // the smart plan fills Units per order / profiles until the person changes them by hand
+  const [bulkTouched, setBulkTouched] = useState({ perOrder: false, accounts: false });
   const [bulkAccounts, setBulkAccounts] = useState([1]);
+  const [bulkCheck, setBulkCheck] = useState(null);
   const [bulkConfirm, setBulkConfirm] = useState(false);
   // Rehearsal: every order runs to its final step on its profile and is stopped there; nothing is ordered.
   const [bulkRehearsal, setBulkRehearsal] = useState(false);
@@ -556,17 +559,51 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   const bulkRunning = bulkBatch?.status === "running";
   // the server lists profiles 1–5 for every store; only those with a login ID are set up (others say "Profile N")
   const configuredProfiles = new Set((profileAccounts || []).filter((a) => a.email).map((a) => Number(a.account)));
-  const bulkWarnings = [];
-  const missingProfiles = bulkAccounts.filter((id) => configuredProfiles.size && !configuredProfiles.has(id));
-  if (missingProfiles.length) {
-    bulkWarnings.push(`Profile ${missingProfiles.join(", ")} is not set up for ${brandName || "this store"}: the batch will stop there. Untick it.`);
-  }
-  if (brandKey === "amazon" && bulkOrderCount > bulkAccounts.length) {
-    bulkWarnings.push(`${bulkOrderCount} orders on ${bulkAccounts.length} Amazon profile(s) means repeat orders on the same account: Amazon drops them or switches them to the saved card, so a real Cash-on-Delivery batch is refused (a rehearsal is allowed). Set Units per order to ${Math.min(Math.ceil(bulkTotalNum / Math.max(1, bulkAccounts.length)), MAX_BULK_QUANTITY)} or add profiles.`);
-  }
-  if (brandKey === "croma" && bulkPerOrderNum > 1) {
-    bulkWarnings.push("Croma sells 1 unit per order (its cart has no quantity control): set Units per order to 1.");
-  }
+  const configuredKey = [...configuredProfiles].sort().join(",");
+  // 10 Dec 2026: every set-up profile is ticked by default (was profile 1 only)
+  useEffect(() => {
+    if (!bulkTouched.accounts && configuredKey) setBulkAccounts(configuredKey.split(",").map(Number));
+  }, [configuredKey, bulkTouched.accounts]);
+  // The same store rules as the backend (store_rules.py via /bulk/check), checked while the person types.
+  useEffect(() => {
+    if (!apiBase || bulkTotalNum < 1) {
+      setBulkCheck(null);
+      return undefined;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${apiBase}/bulk/check`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payment_method: paymentMethod, total_units: bulkTotalNum, units_per_order: bulkPerOrderNum,
+            accounts: bulkAccounts, expected_price: unitPriceNum || undefined, rehearsal: bulkRehearsal }),
+        });
+        const data = await res.json();
+        if (!active || !res.ok) return;
+        setBulkCheck(data);
+        const smart = data.smart;
+        if (smart && !bulkTouched.perOrder && smart.units_per_order !== bulkPerOrderNum) setBulkPerOrder(smart.units_per_order);
+      } catch {
+        /* the check is advisory; the backend refuses the same things on Start */
+      }
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [apiBase, paymentMethod, bulkTotalNum, bulkPerOrderNum, bulkAccounts, unitPriceNum, bulkRehearsal, bulkTouched.perOrder]);
+  const bulkErrors = bulkCheck?.errors || [];
+  const bulkWarnings = bulkCheck?.warnings || [];
+  const smartPlan = bulkCheck?.smart || null;
+  const smartDiffers = smartPlan && (smartPlan.units_per_order !== bulkPerOrderNum
+    || smartPlan.profiles.join(",") !== [...bulkAccounts].sort().join(","));
+  const applySmartPlan = () => {
+    if (!smartPlan) return;
+    setBulkPerOrder(smartPlan.units_per_order);
+    setBulkAccounts(smartPlan.profiles);
+    setBulkTouched({ perOrder: false, accounts: false });
+  };
 
   useEffect(() => {
     if (!apiBase) return undefined;
@@ -1010,6 +1047,8 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               )}
             </div>
 
+            {["cards", "card", "credit_debit", "emi"].includes(paymentMethod) && (
+            <>
             {/* Rotating Cards Selector with Import CSV */}
             <div className="bulk-section-card">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -1081,12 +1120,12 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   )}
               </div>
             </div>
+            </>
+            )}
 
+            {quantity > 1 && (
             <div className="bulk-section-card">
-              <h3 className="section-title">Checkout review</h3>
-              <p className="section-hint">
-                Use your own signed-in browser profile. Review the store, product, quantity, delivery details, and final store total. OTP, 3-D Secure, and UPI authentication remain interactive.
-              </p>
+              <h3 className="section-title">Several units in one order</h3>
               {quantity > 1 && (
                 <label style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginTop: "10px", color: "#fbbf24", fontSize: "12px" }}>
                   <input
@@ -1101,17 +1140,18 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 </label>
               )}
             </div>
+            )}
 
             {/* Bulk purchase: many separate orders */}
             <div className="bulk-section-card">
               <h3 className="section-title">
                 Bulk purchase (many orders)
-                <span className="section-badge">Real orders</span>
+                <span className="section-badge">{bulkRehearsal ? "Rehearsal" : "Real orders"}</span>
               </h3>
               <p className="section-hint">
                 Buys the total as separate orders, one after another, using the payment method and GST above.
-                Each order stops for your approval. Stops at the first order that is not confirmed. With UPI the
-                batch pauses after each order until you pay and press Resume.
+                Each order stops for your approval and the batch stops at the first order that is not confirmed.
+                With UPI / net banking the batch goes on by itself once the store shows the payment as done.
               </p>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", fontSize: "13px" }}>
                 <label>
@@ -1122,15 +1162,16 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                 <label>
                   Units per order{" "}
                   <input type="number" min="1" max={MAX_BULK_QUANTITY} value={bulkPerOrder} disabled={bulkRunning}
-                    onChange={(e) => setBulkPerOrder(e.target.value)} style={{ width: "60px" }} aria-label="Units per order" />
+                    onChange={(e) => { setBulkPerOrder(e.target.value); setBulkTouched((t) => ({ ...t, perOrder: true })); }}
+                    style={{ width: "60px" }} aria-label="Units per order" />
                 </label>
               </div>
               <div style={{ marginTop: "8px", fontSize: "12px" }}>
                 Profiles to rotate:{" "}
-                {DEFAULT_ACCOUNTS.map((acc) => (
+                {DEFAULT_ACCOUNTS.filter((acc) => !configuredProfiles.size || configuredProfiles.has(acc.id) || bulkAccounts.includes(acc.id)).map((acc) => (
                   <label key={acc.id} style={{ marginRight: "8px" }}>
                     <input type="checkbox" checked={bulkAccounts.includes(acc.id)} disabled={bulkRunning}
-                      onChange={() => toggleBulkAccount(acc.id)} /> {acc.id}
+                      onChange={() => { toggleBulkAccount(acc.id); setBulkTouched((t) => ({ ...t, accounts: true })); }} /> {acc.id}
                   </label>
                 ))}
               </div>
@@ -1141,10 +1182,23 @@ export default function SamsungBulkBotModal({ product, onClose }) {
                   profiles {bulkAccounts.join(", ")}. Estimated ₹{(unitPriceNum * bulkTotalNum).toLocaleString("en-IN")}.
                 </p>
               )}
+              {smartPlan && (
+                <div className="smart-plan" data-testid="smart-plan">
+                  <div><strong>Smart plan:</strong> {smartPlan.orders} {smartPlan.orders === 1 ? "order" : "orders"} ·{" "}
+                    {smartPlan.plan.map((o) => `${o.quantity} on profile ${o.account}`).join(", ")}
+                    {smartPlan.shortfall ? <> · <strong>{smartPlan.shortfall} not covered</strong></> : null}
+                  </div>
+                  {smartPlan.why.map((w) => <div key={w} className="smart-why">{w}</div>)}
+                  {smartDiffers && !bulkRunning && (
+                    <button type="button" className="smart-apply" onClick={applySmartPlan}>Use smart plan</button>
+                  )}
+                </div>
+              )}
+              {bulkErrors.map((w) => (
+                <p key={w} role="alert" className="bulk-msg bulk-msg-error">✕ {w}</p>
+              ))}
               {bulkWarnings.map((w) => (
-                <p key={w} role="alert" style={{ margin: "6px 0", padding: "6px 8px", borderRadius: "6px", background: "rgba(239,68,68,0.12)", color: "#f87171", fontSize: "12px" }}>
-                  ⚠ {w}
-                </p>
+                <p key={w} role="status" className="bulk-msg bulk-msg-warn">⚠ {w}</p>
               ))}
               <label style={{ display: "flex", gap: "8px", alignItems: "flex-start", marginTop: "8px", color: "#93c5fd", fontSize: "12px" }}>
                 <input type="checkbox" checked={bulkRehearsal} disabled={bulkRunning}
@@ -1163,7 +1217,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
               </label>
               <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
                 <button type="button" className="bulk-btn" onClick={handleBulkStart}
-                  disabled={!apiBase || bulkRunning || bulkTotalNum < 1 || (!bulkRehearsal && (!bulkConfirm || bulkConfirmText.trim() !== String(bulkTotalNum)))}>
+                  disabled={!apiBase || bulkRunning || bulkTotalNum < 1 || bulkErrors.length > 0 || (!bulkRehearsal && (!bulkConfirm || bulkConfirmText.trim() !== String(bulkTotalNum)))}>
                   {bulkRehearsal ? "Start rehearsal" : "Start bulk purchase"}
                 </button>
                 <button type="button" className="bulk-btn" onClick={() => bulkControl("pause")}

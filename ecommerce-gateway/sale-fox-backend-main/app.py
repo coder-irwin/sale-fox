@@ -620,6 +620,12 @@ def notification_test_route():
     return jsonify({"sent": ok, "message": message}), (200 if ok else 409)
 
 
+@app.get("/api/store-rules")
+def store_rules_route():
+    import store_rules
+    return jsonify(store_rules.public_rules())
+
+
 @app.get("/api/store-health")
 def store_health_route():
     import store_health

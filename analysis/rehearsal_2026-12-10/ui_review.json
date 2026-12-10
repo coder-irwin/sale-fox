@@ -1,0 +1,129 @@
+{
+ "amazon": {
+  "methods_shown": [
+   "Credit / Debit Cards",
+   "UPI",
+   "Cash on Delivery",
+   "Net Banking"
+  ],
+  "bulk_case": {
+   "total": 10,
+   "per": 1,
+   "method": "cod"
+  },
+  "warnings": [
+   "⚠ 10 orders on 1 Amazon profile(s) means repeat orders on the same account: Amazon drops them or switches them to the saved card, so a real Cash-on-Delivery batch is refused (a rehearsal is allowed). Set Units per order to 10 or add profiles."
+  ],
+  "plan": [
+   "Plan: 10 orders (1 per order), rotating profiles 1. Estimated ₹1,270."
+  ],
+  "start_enabled_with_rehearsal": true,
+  "badge": [
+   "Local",
+   "4 Available",
+   "2 Cards",
+   "Real orders"
+  ]
+ },
+ "flipkart": {
+  "methods_shown": [
+   "Credit / Debit Cards",
+   "UPI",
+   "Cash on Delivery",
+   "Net Banking"
+  ],
+  "bulk_case": {
+   "total": 9,
+   "per": 3,
+   "method": "cod"
+  },
+  "warnings": [],
+  "plan": [
+   "Plan: 3 orders (3 per order), rotating profiles 1. Estimated ₹1,431."
+  ],
+  "start_enabled_with_rehearsal": true,
+  "badge": [
+   "Local",
+   "4 Available",
+   "2 Cards",
+   "Real orders"
+  ]
+ },
+ "jiomart": {
+  "methods_shown": [
+   "Credit / Debit Cards",
+   "UPI",
+   "Cash on Delivery",
+   "Net Banking"
+  ],
+  "bulk_case": {
+   "total": 8,
+   "per": 4,
+   "method": "cod"
+  },
+  "warnings": [],
+  "plan": [
+   "Plan: 2 orders (4 per order), rotating profiles 1. Estimated ₹1,592."
+  ],
+  "start_enabled_with_rehearsal": true,
+  "badge": [
+   "Local",
+   "4 Available",
+   "2 Cards",
+   "Real orders"
+  ]
+ },
+ "croma": {
+  "methods_shown": [
+   "Credit / Debit Cards",
+   "EMI on Cards",
+   "UPI",
+   "Net Banking"
+  ],
+  "bulk_case": {
+   "total": 4,
+   "per": 2,
+   "method": "upi"
+  },
+  "warnings": [
+   "⚠ Croma sells 1 unit per order (its cart has no quantity control): set Units per order to 1."
+  ],
+  "plan": [
+   "Plan: 2 orders (2 per order), rotating profiles 1. Estimated ₹796."
+  ],
+  "start_enabled_with_rehearsal": true,
+  "badge": [
+   "Local",
+   "4 Available",
+   "2 Cards",
+   "Real orders"
+  ]
+ },
+ "reliance": {
+  "methods_shown": [
+   "Credit / Debit Cards",
+   "UPI",
+   "Cash on Delivery",
+   "Net Banking"
+  ],
+  "bulk_case": {
+   "total": 6,
+   "per": 2,
+   "method": "cod",
+   "tick": 2
+  },
+  "warnings": [
+   "⚠ Profile 2 is not set up for Reliance Digital: the batch will stop there. Untick it."
+  ],
+  "plan": [
+   "Plan: 3 orders (2 per order), rotating profiles 1, 2. Estimated ₹2,034."
+  ],
+  "start_enabled_with_rehearsal": true,
+  "badge": [
+   "Local",
+   "4 Available",
+   "2 Cards",
+   "Real orders"
+  ]
+ }
+}
