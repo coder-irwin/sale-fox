@@ -1,0 +1,12 @@
+amazon   p1 upi        x10 -> NO | UPI not offered: Amazon shows no UPI option for this order (only cards / Pay Later / Net Banking / EMI / COD). Nothing was paid.
+amazon   p1 netbanking x10 -> OK | ₹1,11,995.00
+amazon   p1 cards      x10 -> OK | Card check passed
+flipkart p2 upi        x9  -> OK | ₹95,652
+flipkart p2 upi        x10 -> NO | UPI not available (profile 2, 10 units, order total ₹106,280). Flipkart says: “UPI cannot be used for payments over ₹1,00,000.” Nothing was ordered; try fewer units per order, another profile, or another payment method.
+flipkart p2 netbanking x10 -> OK | ₹1,06,280
+flipkart p2 cards      x10 -> NO | Card check: Flipkart did not show a card-number field after choosing card payment. Nothing was ordered.
+jiomart  p1 upi        x3  -> OK | ₹597
+jiomart  p1 upi        x4  -> NO | JioMart kept the quantity at 3, not 4 (JioMart's per-order limit for this item). Checkout was stopped before payment.
+jiomart  p1 cod        x2  -> NO | COD not available: JioMart did not offer Cash on Delivery on this checkout (2 units in one order; try fewer units per order). Detail: JioMart did not show a Cash on Delivery option. Nothing was ordered.
+reliance p1 upi        x5  -> NO | Message: element click intercepted: Element <button data-v-6865f5b6="" type="button" aria-label="Increase quantity to 11" class="operator">...</button> is not clickable at point (225, 397). Other element would receive the click: <
+croma    p2 upi        x2  -> NO | Croma's cart has no quantity control for this item (Croma sells 1 unit per order; seen 9 Dec 2026), so 2 units cannot go in one order. Use Units per order 1 with more orders / profiles. Checkout was stopped before payment.

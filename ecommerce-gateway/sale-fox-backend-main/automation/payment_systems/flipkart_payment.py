@@ -15,7 +15,7 @@ from typing import Dict, Any, Optional
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from .base_payment import (BasePaymentSystem, card_has_full_details, card_last4, card_not_saved_error,
+from .base_payment import (card_form_visible, BasePaymentSystem, card_has_full_details, card_last4, card_not_saved_error,
                            cvv_length_anywhere, get_configured_card, stop_if_card_check, wait_for_person_cvv)
 
 logger = logging.getLogger("FlipkartPaymentSystem")
@@ -78,18 +78,24 @@ class FlipkartPaymentSystem(BasePaymentSystem):
         # ---------------- 1. CASH ON DELIVERY (COD) ----------------
         if "cod" in p_meth:
             engine.log("Selecting Cash on Delivery on Flipkart...", "ACTION")
-            # Flipkart greys COD out per order ("Cash on Delivery  Unavailable"): stop instead of pretending.
-            cod_rows = driver.find_elements(
-                By.XPATH,
-                "//*[contains(normalize-space(.),'Cash on Delivery') and string-length(normalize-space(.)) < 80]",
-            )
-            if any("unavailable" in (row.text or "").lower() for row in cod_rows if row.is_displayed()):
-                raise RuntimeError(
-                    "Flipkart shows Cash on Delivery as UNAVAILABLE for this order (e.g. 10-minute delivery, "
-                    "high value or this address). Nothing was ordered; choose another product/address for COD."
-                )
+            # Flipkart greys COD out per order and explains why in its (?) bubble (11 Dec 2026: "Cash on Delivery(CoD) is
+            # not available for this order. It may not be supported for the product or selected area, or because of
+            # recent account activity."). Show those words; stop instead of pretending.
+            import store_says
+            words = store_says.option_unavailable(driver, r"cash on delivery")
+            if words:
+                raise RuntimeError(store_says.unavailable_message(engine, "Flipkart", "Cash on Delivery", words,
+                                                                  store_says.page_total(driver)))
             if not self._select_cash_on_delivery(driver):
-                raise RuntimeError("Flipkart did not expose the Cash on Delivery option.")
+                # 11 Dec 2026, profile 1: Flipkart offers COD only with an online advance ("Pay ₹250 advance").
+                # Paying it is a real online payment: never done automatically; say what Flipkart asks for.
+                advance = store_says.advance_words(driver)
+                if advance:
+                    raise RuntimeError(store_says.unavailable_message(
+                        engine, "Flipkart", "Cash on Delivery", advance, store_says.page_total(driver),
+                        headline="Cash on Delivery needs an online advance on this profile"))
+                raise RuntimeError("Flipkart did not show a usable Cash on Delivery option (no Place Order button "
+                                   "after selecting it). Nothing was ordered.")
             engine.log("Cash on Delivery selected. Waiting for the COD payment action...", "SUCCESS")
             time.sleep(1.5)
 
@@ -205,13 +211,11 @@ class FlipkartPaymentSystem(BasePaymentSystem):
             engine.log(f"Selecting {label} on Flipkart...", "ACTION")
             # Flipkart greys out methods it does not allow for an order ("UPI  Unavailable" on a ₹5.98 lakh order,
             # 8 Dec 2026). Clicking it changed nothing and the card form's Pay button was taken instead: stop here.
-            unavailable = driver.execute_script("""const want = arguments[0];
-              return [...document.querySelectorAll('div,label,li')].some(e => e.offsetParent && (e.innerText || '').length < 80 &&
-                new RegExp('^' + want, 'i').test((e.innerText || '').trim()) && /unavailable/i.test(e.innerText || ''));""",
-                "UPI" if is_upi else "Net ?Banking")
-            if unavailable:
-                raise RuntimeError(f"Flipkart shows {label} as 'Unavailable' for this order (it allows other payment methods "
-                                   "only, e.g. cards for large amounts). Nothing was paid.")
+            import store_says
+            words = store_says.option_unavailable(driver, "UPI" if is_upi else "Net ?Banking")
+            if words:  # 11 Dec 2026, ₹1,06,280 order: "UPI cannot be used for payments over ₹1,00,000."
+                raise RuntimeError(store_says.unavailable_message(engine, "Flipkart", label, words,
+                                                                  store_says.page_total(driver)))
             option = self._click_contains(driver, ["upi"] if is_upi else ["net banking", "netbanking"])
             if not option:
                 raise RuntimeError(f"Flipkart offers no {label} for this order (it lists payment methods per order; "
@@ -285,6 +289,17 @@ class FlipkartPaymentSystem(BasePaymentSystem):
                 custom_card,
             )
 
+    @staticmethod
+    def _card_panel_open(driver) -> bool:
+        try:
+            return bool(driver.execute_script("""const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+              return [...document.querySelectorAll('input')].some(i => vis(i) && /card number|cardnumber|cc-number/i.test(
+                       (i.placeholder || '') + ' ' + (i.name || '') + ' ' + (i.autocomplete || '') + ' ' + (i.getAttribute('aria-label') || '')))
+                || [...document.querySelectorAll('div,span,button')].some(e => vis(e) && e.childElementCount === 0
+                       && /^(add new card|add a new card|saved cards)$/i.test((e.innerText || '').trim()));"""))
+        except Exception:
+            return False
+
     def _pay_with_selected_card(self, driver, engine, product_name, card_index, custom_card) -> bool:
         """Use only the card chosen in the local checkout, then click Pay."""
         card = get_configured_card(engine, card_index, custom_card)
@@ -322,6 +337,21 @@ class FlipkartPaymentSystem(BasePaymentSystem):
                 pass
             raise RuntimeError("Flipkart did not show a credit or debit card payment option.")
         time.sleep(1.2)
+        # 11 Dec 2026 (10 units, UPI/COD unavailable): the card row is the first, pre-selected row and one click
+        # toggled it CLOSED (no card panel). If no card panel shows, open the row again with a real click.
+        for _ in range(8):
+            if card_form_visible(driver) or self._card_panel_open(driver):
+                break
+            time.sleep(0.5)
+        else:
+            rows = [e for e in driver.find_elements(By.XPATH, "//*[normalize-space()='Credit / Debit / ATM Card']") if e.is_displayed()]
+            if rows:
+                engine.log("Flipkart's card row did not open; opening it again.", "INFO")
+                try:
+                    rows[-1].click()
+                except Exception:
+                    self.click_element_hard(driver, rows[-1])
+                time.sleep(1.5)
         if (getattr(engine, "run_context", None) or {}).get("card_form_check"):
             new_card_labels = ["add a new card", "add new card", "enter card details", "new card"]
             self._click_contains(driver, new_card_labels)

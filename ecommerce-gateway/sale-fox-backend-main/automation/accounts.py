@@ -23,7 +23,7 @@ from typing import Any, Dict, List
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ACCOUNTS_FILE = BACKEND_ROOT / "accounts.json"
-MAX_ACCOUNTS = 5
+MAX_ACCOUNTS = 10  # 11 Dec 2026: 5 -> 10 (client brings more numbers; Flipkart had all 5 in use)
 
 # Indian GSTIN: 2-digit state code, 10-char PAN, entity digit, 'Z', checksum character.
 GSTIN_RE = re.compile(r"^[0-3][0-9][A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
@@ -93,6 +93,8 @@ def load_accounts() -> Dict[str, List[Dict[str, Any]]]:
                 "gst_number": gst,
                 # Legal business name registered with this GSTIN (Flipkart asks for it with 'Use GST Invoice').
                 "gst_business_name": str(entry.get("gst_business_name", "")).strip(),
+                # Dashboard user who owns this store account (11 Dec 2026); existing accounts belong to the admin.
+                "owner": str(entry.get("owner") or "admin").strip().lower(),
             })
         result[str(store).strip().lower()] = clean
     return result
@@ -107,8 +109,10 @@ def account_for(store_key: str, account: int) -> Dict[str, Any]:
 
 
 def profiles_for(store_key: str) -> List[Dict[str, Any]]:
-    """Five profile slots for the UI, filled with whatever is configured."""
+    """Profile slots for the UI, filled with whatever is configured: 1-5 as always, more only when the store has a
+    profile 6-10 set up (11 Dec 2026, MAX_ACCOUNTS 10), so the order window does not list empty slots up to 10."""
     configured = {entry["account"]: entry for entry in load_accounts().get(store_key, [])}
+    shown = max([5] + list(configured))
     return [
         {
             "account": number,
@@ -117,7 +121,7 @@ def profiles_for(store_key: str) -> List[Dict[str, Any]]:
             "gst_number": configured.get(number, {}).get("gst_number", ""),
             "gst_business_name": configured.get(number, {}).get("gst_business_name", ""),
         }
-        for number in range(1, MAX_ACCOUNTS + 1)
+        for number in range(1, min(shown, MAX_ACCOUNTS) + 1)
     ]
 
 

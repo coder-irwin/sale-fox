@@ -50,7 +50,7 @@ from payment_systems import (
 )
 from bulk_quantity import MAX_BULK_QUANTITY, set_checkout_quantity
 from order_log import STATUS_LABELS, append_order, extract_order_id
-from accounts import account_for, gst_registry, is_valid_gst, normalize_gst, profiles_for, setup_defaults
+from accounts import MAX_ACCOUNTS, account_for, gst_registry, is_valid_gst, normalize_gst, profiles_for, setup_defaults
 import review_guard
 import chrome_session
 
@@ -297,6 +297,7 @@ class AutomationEngine:
                 "details": details,
                 "card_last4": card_last4,
                 "batch": context.get("batch", ""),
+                "owner": context.get("owner", ""),
                 # the store's own final payable amount (read at the approval pause); never estimated
                 "total_amount": context.get("final_total"),
                 "unit_price": (round(context["final_total"] / max(1, int(context.get("quantity") or 1)), 2)
@@ -350,11 +351,26 @@ class AutomationEngine:
             message = message.split("\nStacktrace:")[0].strip()
         cod_missing = ("cash on delivery" in message.lower() and any(
             k in message.lower() for k in ("did not show", "unavailable", "not available", "not offered")))
-        if cod_missing and "switched this order" not in message and "on this account" not in message:
+        said = (self.run_context or {}).get("store_says")
+        if said or cod_missing:
+            # 11 Dec 2026: remember what the store answered (smart plan / instant checks learn from it)
+            try:
+                import store_answers
+                ctx = self.run_context or {}
+                store_answers.record(self.brand.lower().replace(" digital", "").replace(" ", ""), ctx.get("account", ""),
+                                     {"Cash on Delivery": "cod", "UPI": "upi", "Net Banking": "netbanking"}.get(
+                                         (said or {}).get("method"), "cod"),
+                                     ctx.get("quantity") or 1, (said or {}).get("total"), False,
+                                     (said or {}).get("words") or [], bool(ctx.get("rehearsal")),
+                                     store_answers.product_key(ctx.get("product_url"), ctx.get("product_name")))
+            except Exception:
+                logger.debug("store answer not recorded", exc_info=True)
+        if cod_missing and " says: " not in message and "switched this order" not in message and "on this account" not in message:
+            # no words from the store on the page: state the fact only (what the page showed), no guessed reason
             qty = int((self.run_context or {}).get("quantity") or 1)
-            message = (f"COD not available: {self.brand} offers no Cash on Delivery for this item right now "
-                       "(online payment only)" + (f" for {qty} units in one order; try fewer units per order" if qty > 1 else "")
-                       + ". Nothing was ordered.")
+            message = (f"COD not available: {self.brand} did not offer Cash on Delivery on this checkout"
+                       + (f" ({qty} units in one order; try fewer units per order)" if qty > 1 else "")
+                       + f". Detail: {message} Nothing was ordered.").replace("Nothing was ordered. Nothing", "Nothing")
         with self.lock:
             self.state["status"] = "error"
             self.state["error"] = message
@@ -909,8 +925,10 @@ def _jiomart_scheduled_cart(driver, engine: AutomationEngine) -> bool:
     method = str((engine.run_context or {}).get("payment_method") or "").lower()
     if method == "cod":
         if cod is None:
-            raise RuntimeError("COD not available: JioMart offers no Cash on Delivery for this cart (only 'Pay online'). "
-                               "Nothing was ordered.")
+            import store_says  # 11 Dec 2026: state what JioMart's page shows, not a guess
+            raise RuntimeError(store_says.unavailable_message(
+                engine, "JioMart", "Cash on Delivery", ["Pay online"], store_says.page_total(driver))
+                .replace("JioMart says: \u201cPay online.\u201d", "JioMart shows only \u201cPay online\u201d (no \u201cPay cash on delivery\u201d)."))
         import review_guard
         engine.log("JioMart cart: 'Pay cash on delivery' places the order directly (final step, needs approval).", "ACTION")
         review_guard.confirm_final(driver, "Pay cash on delivery")  # the cart page is otherwise exempt from the guard
@@ -2277,6 +2295,24 @@ def run_flipkart_pipeline(
             engine.log(f"No '{wanted.title()}' button on the Flipkart page; checking whether checkout is already open.", "INFO")
 
         def flipkart_checkout_started() -> bool:
+            # 11 Dec 2026 (profile 3): Buy Now opened checkout ("/viewcheckout") in a new tab and the product tab went
+            # away; the old check kept asking the closed tab and failed every time. Follow the tab that has checkout.
+            try:
+                handles = driver.window_handles
+                try:
+                    current = driver.current_window_handle
+                except Exception:
+                    current = None
+                if current not in handles:  # only when the app's own tab is gone (never a stale old tab)
+                    for handle in reversed(handles):
+                        driver.switch_to.window(handle)
+                        if any(t in (driver.current_url or "").lower() for t in ("checkout", "viewcart", "payments")):
+                            engine.log("Flipkart opened checkout in another tab; following it.", "INFO")
+                            return True
+                    if handles:
+                        driver.switch_to.window(handles[-1])
+            except Exception:
+                pass
             try:
                 current_url = driver.current_url.lower()
                 if any(token in current_url for token in ("checkout", "/login", "viewcart", "payments")):
@@ -2482,28 +2518,36 @@ def run_flipkart_pipeline(
                 time.sleep(1)
 
         continue_clicked = False
-        for cb in driver.find_elements(
-            By.XPATH,
-            "//*[self::button or self::a or self::div or self::span]"
-            "[translate(normalize-space(.), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')='CONTINUE']",
-        ):
-            try:
-                if not cb.is_displayed():
-                    continue
-            except Exception:
-                continue
-            if pb and hasattr(pb, "click_element_hard"):
-                continue_clicked = bool(pb.click_element_hard(driver, cb))
-            else:
+        # 11 Dec 2026: with 5 units + GST invoice the summary re-renders for a few seconds; the single look used to
+        # miss a Continue button that was on screen ("showed no Continue button", profile 5). Keep looking ~15 s.
+        continue_deadline = time.time() + 15
+        while not continue_clicked and time.time() < continue_deadline and "/payments" not in (driver.current_url or ""):
+            for cb in driver.find_elements(
+                By.XPATH,
+                "//*[self::button or self::a or self::div or self::span]"
+                "[translate(normalize-space(.), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')='CONTINUE']",
+            ):
                 try:
-                    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", cb)
-                    driver.execute_script("arguments[0].click();", cb)
-                    continue_clicked = True
+                    if not cb.is_displayed():
+                        continue
                 except Exception:
-                    continue_clicked = False
-            if continue_clicked:
-                engine.log("Clicked Continue on the order summary. Opening payment...", "SUCCESS")
-                break
+                    continue
+                if pb and hasattr(pb, "click_element_hard"):
+                    continue_clicked = bool(pb.click_element_hard(driver, cb))
+                else:
+                    try:
+                        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", cb)
+                        driver.execute_script("arguments[0].click();", cb)
+                        continue_clicked = True
+                    except Exception:
+                        continue_clicked = False
+                if continue_clicked:
+                    engine.log("Clicked Continue on the order summary. Opening payment...", "SUCCESS")
+                    break
+            if not continue_clicked:
+                if _visible(driver, "//*[normalize-space()='Set Location']"):
+                    break
+                time.sleep(1.0)
 
         if not continue_clicked and "/payments" not in (driver.current_url or ""):
             # Flipkart Minutes ("6 Minutes delivery", seen 6 Dec 2026) replaces Continue with "Set Location":
@@ -3289,8 +3333,10 @@ def _bulk_rule_check(brand_key: str, data: dict, total, per_order, accounts) -> 
         unit_price = float(data.get("expected_price") or data.get("unit_price") or 0) or None
     except (TypeError, ValueError):
         unit_price = None
+    import store_answers
+    product = store_answers.product_key(data.get("product_url"), data.get("product_name"))
     return store_rules.check_plan(brand_key, str(data.get("payment_method") or ""), total, per_order, accounts,
-                                  configured, unit_price, rehearsal=data.get("rehearsal") is True)
+                                  configured, unit_price, rehearsal=data.get("rehearsal") is True, product=product)
 
 
 def bulk_batch_active(engine: AutomationEngine) -> bool:
@@ -3300,6 +3346,28 @@ def bulk_batch_active(engine: AutomationEngine) -> bool:
 
 # Published payment-network test numbers (never valid on a real store).
 PUBLISHED_TEST_CARDS = {"4111111111111111", "5555555555554444", "4012888888881881", "378282246310005", "6011111111111117"}
+
+
+def _request_user():
+    """The signed-in dashboard user of the current request (security.py sets flask.g.user), or None outside one."""
+    try:
+        from flask import g, has_request_context
+        return getattr(g, "user", None) if has_request_context() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _owner_refused(engine):
+    """A client may only control (approve / stop / OTP / bulk) a run they started; the admin controls every run."""
+    user = _request_user()
+    if not user or user.get("role") == "admin":
+        return None
+    run_owner = str((engine.run_context or {}).get("owner") or "")
+    bulk_owner = str(((getattr(engine, "bulk", None) or {}).get("owner")) or "")
+    if user["username"] in (run_owner, bulk_owner):
+        return None
+    from flask import jsonify
+    return jsonify({"error": "This run was started by another user."}), 403
 
 
 class CheckoutRequestError(ValueError):
@@ -3315,9 +3383,18 @@ def validate_checkout_request(engine: AutomationEngine, brand_key: str, data: di
     try:
         account = int(data.get("account", 1))
     except (TypeError, ValueError):
-        raise CheckoutRequestError("account must be an integer from 1 to 5.")
-    if not 1 <= account <= 5:
-        raise CheckoutRequestError("account must be an integer from 1 to 5.")
+        raise CheckoutRequestError(f"account must be an integer from 1 to {MAX_ACCOUNTS}.")
+    if not 1 <= account <= MAX_ACCOUNTS:
+        raise CheckoutRequestError(f"account must be an integer from 1 to {MAX_ACCOUNTS}.")
+    # 11 Dec 2026: a client user may only order with their own store accounts; the run is recorded as theirs.
+    user = _request_user()
+    if user and user.get("role") != "admin":
+        import account_setup
+        try:
+            account_setup.require_owner(brand_key, account, user)
+        except PermissionError as exc:
+            raise CheckoutRequestError(str(exc), 403)
+    owner = "" if not user or user.get("role") == "admin" else user["username"]
     try:
         raw_quantity = data.get("quantity", 1)
         if isinstance(raw_quantity, bool) or not (
@@ -3424,6 +3501,7 @@ def validate_checkout_request(engine: AutomationEngine, brand_key: str, data: di
         raise CheckoutRequestError("expected_price must be a number of rupees.")
 
     return {
+        "owner": owner,
         "account": account, "quantity": quantity, "card_index": card_index,
         "product_name": product_name, "product_url": product_url,
         "payment_method": payment_method, "upi_id": upi_id,
@@ -3473,6 +3551,7 @@ def begin_run(engine: AutomationEngine, req: dict, batch: str = "") -> bool:
             "gst_number": req["gst_number"],
             "login_email": req["profile"].get("email", ""),
             "batch": batch,
+            "owner": req.get("owner", ""),
             "recorded": False,
             "auto_approve_max_total": req.get("auto_approve_max_total"),
             "expected_price": req.get("expected_price"),
@@ -3542,9 +3621,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
         try:
             account = int(data.get("account", 1))
         except (TypeError, ValueError):
-            raise ValueError("account must be an integer from 1 to 5.")
-        if not 1 <= account <= 5:
-            raise ValueError("account must be an integer from 1 to 5.")
+            raise ValueError(f"account must be an integer from 1 to {MAX_ACCOUNTS}.")
+        if not 1 <= account <= MAX_ACCOUNTS:
+            raise ValueError(f"account must be an integer from 1 to {MAX_ACCOUNTS}.")
         return account
 
     @routes.get("/config")
@@ -3556,10 +3635,17 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.get("/status")
     def get_st():
+        if _owner_refused(engine) is not None and engine.state.get("status") not in ("idle", None):
+            # another user's run: no logs / login IDs / screenshots for this client (11 Dec 2026)
+            return jsonify({"status": "busy", "other_user": True, "logs": [], "current_step": 0, "progress": 0,
+                            "error": None, "notification": None, "final_pending": None,
+                            "message": "This store is busy with another user's run; try again in a few minutes."})
         return jsonify(engine.get_status())
 
     @routes.get("/screen")
     def get_sc():
+        if _owner_refused(engine) is not None:  # another user's live view stays private
+            return Response(b"", mimetype="image/png", status=204)
         screenshot = engine.get_status().get("screenshot")
         if screenshot and "," in screenshot:
             raw = base64.b64decode(screenshot.split(",", 1)[1])
@@ -3576,6 +3662,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/submit-otp")
     def sub_otp():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         data = read_json_object()
         if data is None:
             return jsonify({"error": "The request body must be a JSON object."}), 400
@@ -3676,10 +3765,10 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
             accounts = data.get("accounts") or [data.get("account", 1)]
             if (
                 not isinstance(accounts, list)
-                or not all(isinstance(a, int) and not isinstance(a, bool) and 1 <= a <= 5 for a in accounts)
+                or not all(isinstance(a, int) and not isinstance(a, bool) and 1 <= a <= MAX_ACCOUNTS for a in accounts)
                 or len(set(accounts)) != len(accounts)
             ):
-                raise CheckoutRequestError("accounts must be a list of different profile numbers from 1 to 5.")
+                raise CheckoutRequestError(f"accounts must be a list of different profile numbers from 1 to {MAX_ACCOUNTS}.")
             # Two separate confirmations so a slip can't start hundreds of orders.
             if data.get("confirm_bulk") is not True:
                 raise CheckoutRequestError("Tick 'I confirm real orders will be placed' to start a bulk purchase.")
@@ -3721,6 +3810,8 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
             # Rehearsal: every order runs to its final step on its profile and is stopped there (never approved),
             # then the batch moves on. Proves bulk + profile switching without placing anything.
             batch["rehearsal"] = data.get("rehearsal") is True
+            _u = _request_user()
+            batch["owner"] = "" if not _u or _u.get("role") == "admin" else _u["username"]
             engine.bulk = batch
         if batch["rehearsal"]:
             engine.log(f"Bulk {batch['id']} is a REHEARSAL: each order stops at its final step; nothing will be ordered.", "ACTION")
@@ -3741,10 +3832,15 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
     @routes.get("/bulk/status")
     def bulk_status():
         import bulk_runner
+        if engine.bulk and _owner_refused(engine) is not None:
+            return jsonify({"status": "idle", "other_user": True})
         return jsonify(bulk_runner.public_view(engine.bulk))
 
     @routes.post("/bulk/pause")
     def bulk_pause():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         batch = engine.bulk
         if not batch or batch.get("status") not in ("running", "paused"):
             return jsonify({"error": "No bulk purchase is running for this store."}), 409
@@ -3754,6 +3850,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/bulk/resume")
     def bulk_resume():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         import bulk_runner
         batch = engine.bulk
         if batch and batch.get("status") in ("running", "paused") and batch["_pause"].is_set():
@@ -3798,6 +3897,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/bulk/review")
     def bulk_review():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         import bulk_runner
         data = read_json_object() or {}
         try:
@@ -3809,6 +3911,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/bulk/stop")
     def bulk_stop():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         import bulk_runner
         batch = engine.bulk
         if not batch or batch.get("status") not in ("running", "paused"):
@@ -3822,6 +3927,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/approve-final")
     def approve_final():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         with engine.lock:
             pending = engine.state.get("final_pending")
         if not pending:
@@ -3836,6 +3944,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/click-place-order")
     def click_place_order():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         # Retired 6 Dec 2026: unused by the dashboard and it skipped the approval_id check. Use /approve-final.
         return jsonify({"error": "Retired: approve the order with /approve-final and its approval_id."}), 410
         if not engine.driver:  # noqa: unreachable (kept for history)
@@ -3865,6 +3976,9 @@ def attach_flask_automation_routes(app, brand_key: str, url_prefix: str = "/api/
 
     @routes.post("/stop")
     def stop_bot():
+        refused = _owner_refused(engine)
+        if refused:
+            return refused
         engine.stop()
         return jsonify({"status": "stopped"})
 

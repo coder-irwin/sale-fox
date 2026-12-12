@@ -4,7 +4,8 @@ import "./SetupPage.css";
 
 // Phase 0: set up every store account from the dashboard (9 Dec 2026). Backend: account_setup.py, /api/setup/*.
 const STORES = ["amazon", "flipkart", "jiomart", "croma", "reliance"];
-const MAX_PROFILES = 5;
+const MAX_PROFILES = 10; // 11 Dec 2026: was 5 (matches MAX_ACCOUNTS in accounts.py)
+const PROFILE_NUMBERS = Array.from({ length: MAX_PROFILES }, (_, i) => i + 1);
 const BANKS = ["HDFC Bank", "ICICI Bank", "State Bank of India", "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank",
   "Bank of Baroda", "Yes Bank", "IDFC FIRST Bank", "IndusInd Bank"];
 const STEPS = [
@@ -55,6 +56,8 @@ function storeSummary(store) {
 
 function AccountsStep({ overview, reload, active, setActive }) {
   const store = overview.stores[active];
+  const remote = overview.remote_view_url || "";
+  const where = remote ? "in the remote view (button below)" : "on the second screen";
   const [rows, setRows] = useState([]);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState("");
@@ -72,7 +75,7 @@ function AccountsStep({ overview, reload, active, setActive }) {
   const update = (i, key, value) => setRows((r) => r.map((row, j) => (j === i ? { ...row, [key]: value } : row)));
   const used = new Set(rows.map((r) => Number(r.account)));
   const addRow = () => {
-    const next = [1, 2, 3, 4, 5].find((n) => !used.has(n));
+    const next = PROFILE_NUMBERS.find((n) => !used.has(n));
     if (next) setRows((r) => [...r, { account: next, label: `${store.name} ID ${next}`, login: "", gstin: "", business_name: "", amazon_business: false }]);
   };
   const invalid = rows.some((r) => !isLogin(r.login) || (r.gstin && !isValidGstin(r.gstin)));
@@ -96,8 +99,8 @@ function AccountsStep({ overview, reload, active, setActive }) {
     try {
       await api("/setup/signin", { method: "POST", body: JSON.stringify({ store: active, account, page }) });
       setMsg({ kind: "ok", text: page === "cards"
-        ? `${store.name} profile ${account}: the saved-cards page is open on the second screen.`
-        : `${store.name} profile ${account} is open on the second screen. Sign in there; this page turns green by itself.` });
+        ? `${store.name} profile ${account}: the saved-cards page is open ${where}.`
+        : `${store.name} profile ${account} is open ${where}. Sign in there; this page turns green by itself.` });
       reload();
     } catch (err) {
       setMsg({ kind: "error", text: err.message });
@@ -122,8 +125,12 @@ function AccountsStep({ overview, reload, active, setActive }) {
   return (
     <div className="setup-card">
       <h3>Store accounts</h3>
-      <p>Add each account you will order from (up to {MAX_PROFILES} per store), then sign in once. The store window opens on the
-        second screen; you type the password or OTP there and the session is kept for every later order.</p>
+      <p>Add each account you will order from (up to {MAX_PROFILES} per store), then sign in once. The store window opens {where};
+        you type the password or OTP there and the session is kept for every later order.</p>
+      {remote && (
+        <p><a className="btn" href={remote} target="_blank" rel="noopener noreferrer">Open remote view ↗</a>{" "}
+          <small>Keep it open while signing in: the store's login page appears there.</small></p>
+      )}
       <div className="store-tabs" role="tablist">
         {STORES.map((key) => {
           const s = storeSummary(overview.stores[key]);
@@ -153,7 +160,7 @@ function AccountsStep({ overview, reload, active, setActive }) {
         return (
           <div className="profile-row" key={`${active}-${i}`}>
             <select aria-label="Profile number" value={r.account} onChange={(e) => update(i, "account", Number(e.target.value))}>
-              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n} disabled={n !== r.account && used.has(n)}>{n}</option>)}
+              {PROFILE_NUMBERS.map((n) => <option key={n} value={n} disabled={n !== r.account && used.has(n)}>{n}</option>)}
             </select>
             <input aria-label="Name" value={r.label} onChange={(e) => update(i, "label", e.target.value)} />
             <input aria-label="Login ID" className={isLogin(r.login) ? "" : "bad"} value={r.login}
@@ -391,7 +398,7 @@ function ReviewStep({ overview, goTo, onDone }) {
       <h3>Review</h3>
       <p>Green means ready. Everything can be changed later from this page.</p>
       <ul className="review-list">
-        {items.map((it) => (
+        {items.filter((it) => overview.role !== "client" || it.step === "accounts").map((it) => (
           <li key={it.text}>
             <span className={`tick ${it.ok ? "ok" : ""}`}>{it.ok ? "✓" : "•"}</span>
             <span style={{ flex: 1 }}>{it.text}</span>
@@ -430,6 +437,7 @@ export default function SetupPage({ onDone }) {
     return () => clearInterval(timer.current);
   }, [watching, load]);
 
+  const visibleSteps = STEPS.filter((s) => overview?.role !== "client" || ["accounts", "review"].includes(s.id));
   const p = overview?.progress || {};
   const done = {
     accounts: p.profiles > 0 && p.signed_in === p.profiles,
@@ -454,7 +462,7 @@ export default function SetupPage({ onDone }) {
         </div>
       </div>
       <nav className="setup-steps">
-        {STEPS.map((s, i) => (
+        {visibleSteps.map((s, i) => (
           <button key={s.id} type="button" className={`setup-step ${step === s.id ? "active" : ""} ${done[s.id] ? "done" : ""}`} onClick={() => setStep(s.id)}>
             <span className="num">{done[s.id] ? "✓" : i + 1}</span>{s.label}
           </button>
@@ -467,11 +475,14 @@ export default function SetupPage({ onDone }) {
       {overview && step === "payments" && <PaymentsStep overview={overview} reload={load} />}
       {overview && step === "email" && <EmailStep overview={overview} reload={load} />}
       {overview && step === "review" && <ReviewStep overview={overview} goTo={setStep} onDone={onDone} />}
+      {overview?.role === "client" && step === "review" && (
+        <p className="setup-msg warn">Cards, payment defaults and email alerts are managed by the admin.</p>
+      )}
       {overview && step !== "review" && (
         <div className="setup-bar">
-          <button type="button" className="btn" disabled={step === STEPS[0].id}
-            onClick={() => setStep(STEPS[STEPS.findIndex((s) => s.id === step) - 1].id)}>← Back</button>
-          <button type="button" className="btn primary" onClick={() => setStep(STEPS[STEPS.findIndex((s) => s.id === step) + 1].id)}>Next →</button>
+          <button type="button" className="btn" disabled={step === visibleSteps[0].id}
+            onClick={() => setStep(visibleSteps[visibleSteps.findIndex((s) => s.id === step) - 1].id)}>← Back</button>
+          <button type="button" className="btn primary" onClick={() => setStep(visibleSteps[visibleSteps.findIndex((s) => s.id === step) + 1].id)}>Next →</button>
         </div>
       )}
     </main>

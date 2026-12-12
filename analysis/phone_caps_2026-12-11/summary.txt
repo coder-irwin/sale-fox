@@ -1,0 +1,46 @@
+amazon   p1 netbanking x10 OK | ₹1,11,995.00 | shots/amazon_p1_netbanking_x10_OK.png
+amazon   p1 cards      x10 OK | card form | shots/amazon_p1_cards_x10_OK.png
+amazon   p1 upi        x9  NO | UPI not offered: Amazon shows no UPI option for this order (only cards / Pay Later / Net Banking / EMI / COD). Nothing was paid. | shots/amazon_p1_upi_x9_NO.png
+amazon   p1 upi        x8  OK | ₹89,597.00 | shots/amazon_p1_upi_x8_OK.png
+amazon   p1 cod        x3  NO | Cash on Delivery not available (profile 1, 3 units, order total ₹33,602). Amazon says: “Unavailable for this payment.” Nothing was ordered; try fewer units per order, another profile, or another payme | shots/amazon_p1_cod_x3_NO.png
+amazon   p1 cod        x2  NO | Cash on Delivery not available (profile 1, 2 units, order total ₹22,403). Amazon says: “Unavailable for this payment.” Nothing was ordered; try fewer units per order, another profile, or another payme | shots/amazon_p1_cod_x2_NO.png
+amazon   p1 cod        x1  OK | ₹11,219.00 | shots/amazon_p1_cod_x1_OK.png
+amazon   p2 netbanking x10 OK | ₹1,11,995.00 | shots/amazon_p2_netbanking_x10_OK.png
+amazon   p2 cards      x10 OK | card form | shots/amazon_p2_cards_x10_OK.png
+amazon   p2 upi        x9  NO | UPI not offered: Amazon shows no UPI option for this order (only cards / Pay Later / Net Banking / EMI / COD). Nothing was paid. | shots/amazon_p2_upi_x9_NO.png
+amazon   p2 upi        x8  NO | started | shots/amazon_p2_upi_x8_NO.png
+amazon   p2 cod        x3  NO | Cash on Delivery not available (profile 2, 3 units, order total ₹33,602). Amazon says: “Unavailable for this payment.” Nothing was ordered; try fewer units per order, another profile, or another payme | shots/amazon_p2_cod_x3_NO.png
+amazon   p2 cod        x2  NO | Cash on Delivery not available (profile 2, 2 units, order total ₹22,403). Amazon says: “Unavailable for this payment.” Nothing was ordered; try fewer units per order, another profile, or another payme | shots/amazon_p2_cod_x2_NO.png
+amazon   p2 cod        x1  NO | Cash on Delivery not available (profile 2, 1 unit). Amazon says: “Unavailable for this payment.” Nothing was ordered; try fewer units per order, another profile, or another payment method. | shots/amazon_p2_cod_x1_NO.png
+flipkart p1 netbanking x10 OK | ₹1,06,280 | shots/flipkart_p1_netbanking_x10_OK.png
+flipkart p1 cards      x10 OK | card form | shots/flipkart_p1_cards_x10_OK.png
+flipkart p1 upi        x10 NO | UPI not available (profile 1, 10 units, order total ₹106,280). Flipkart says: “UPI cannot be used for payments over ₹1,00,000.” Nothing was ordered; try fewer units per order, another profile, or anot | shots/flipkart_p1_upi_x10_NO.png
+flipkart p1 upi        x9  OK | ₹95,652 | shots/flipkart_p1_upi_x9_OK.png
+flipkart p1 cod        x7  NO | Cash on Delivery not available (profile 1, 7 units, order total ₹74,396). Flipkart says: “Cash on Delivery(CoD) is not available for this order. It may not be supported for the product or selected are | shots/flipkart_p1_cod_x7_NO.png
+flipkart p1 cod        x6  NO | Cash on Delivery needs an online advance on this profile (profile 1, 6 units, order total ₹63,768). Flipkart says: “Pay ₹1,500 online as advance now, and the rest ₹62,268 on delivery.” Nothing was ord | shots/flipkart_p1_cod_x6_NO.png
+flipkart p1 cod        x5  NO | Cash on Delivery needs an online advance on this profile (profile 1, 5 units, order total ₹53,140). Flipkart says: “Pay ₹1,250 online as advance now, and the rest ₹51,890 on delivery.” Nothing was ord | shots/flipkart_p1_cod_x5_NO.png
+flipkart p1 cod        x1  NO | Cash on Delivery needs an online advance on this profile (profile 1, 1 unit, order total ₹10,628). Flipkart says: “Pay ₹250 online as advance now, and the rest ₹10,378 on delivery.” Nothing was ordere | shots/flipkart_p1_cod_x1_NO.png
+flipkart p2 netbanking x10 NO | Flipkart's order summary showed no Continue button. Nothing was ordered. | shots/flipkart_p2_netbanking_x10_NO.png
+flipkart p2 cards      x10 OK | card form | shots/flipkart_p2_cards_x10_OK.png
+flipkart p2 upi        x10 NO | UPI not available (profile 2, 10 units, order total ₹106,280). Flipkart says: “UPI cannot be used for payments over ₹1,00,000.” Nothing was ordered; try fewer units per order, another profile, or anot | shots/flipkart_p2_upi_x10_NO.png
+flipkart p2 upi        x9  OK | ₹95,652 | shots/flipkart_p2_upi_x9_OK.png
+flipkart p2 cod        x7  NO | Cash on Delivery not available (profile 2, 7 units, order total ₹74,396). Flipkart says: “Cash on Delivery(CoD) is not available for this order. It may not be supported for the product or selected are | shots/flipkart_p2_cod_x7_NO.png
+flipkart p2 cod        x6  OK | ₹63,937 | shots/flipkart_p2_cod_x6_OK.png
+flipkart p3 netbanking x10 OK | ₹1,06,280 | shots/flipkart_p3_netbanking_x10_OK.png
+flipkart p3 cards      x10 NO | The Flipkart cart must hold only this product before a cart order (0 other item(s) left, 0 of this product). Nothing was ordered. | shots/flipkart_p3_cards_x10_NO.png
+flipkart p3 upi        x10 NO | UPI not available (profile 3, 10 units, order total ₹106,280). Flipkart says: “UPI cannot be used for payments over ₹1,00,000.” Nothing was ordered; try fewer units per order, another profile, or anot | shots/flipkart_p3_upi_x10_NO.png
+flipkart p3 upi        x9  OK | ₹95,652 | shots/flipkart_p3_upi_x9_OK.png
+flipkart p3 cod        x7  NO | Cash on Delivery not available (profile 3, 7 units, order total ₹74,396). Flipkart says: “Cash on Delivery(CoD) is not available for this order. It may not be supported for the product or selected are | shots/flipkart_p3_cod_x7_NO.png
+flipkart p3 cod        x6  OK | ₹63,937 | shots/flipkart_p3_cod_x6_OK.png
+flipkart p4 netbanking x10 OK | ₹1,06,280 | shots/flipkart_p4_netbanking_x10_OK.png
+flipkart p4 cards      x10 OK | card form | shots/flipkart_p4_cards_x10_OK.png
+flipkart p4 upi        x10 NO | UPI not available (profile 4, 10 units, order total ₹106,280). Flipkart says: “UPI cannot be used for payments over ₹1,00,000.” Nothing was ordered; try fewer units per order, another profile, or anot | shots/flipkart_p4_upi_x10_NO.png
+flipkart p4 upi        x9  OK | ₹95,652 | shots/flipkart_p4_upi_x9_OK.png
+flipkart p4 cod        x7  NO | Cash on Delivery not available (profile 4, 7 units, order total ₹74,396). Flipkart says: “Cash on Delivery(CoD) is not available for this order. It may not be supported for the product or selected are | shots/flipkart_p4_cod_x7_NO.png
+flipkart p4 cod        x6  OK | ₹63,937 | shots/flipkart_p4_cod_x6_OK.png
+flipkart p5 netbanking x10 OK | ₹1,06,280 | shots/flipkart_p5_netbanking_x10_OK.png
+flipkart p5 cards      x10 OK | card form | shots/flipkart_p5_cards_x10_OK.png
+flipkart p5 upi        x10 NO | UPI not available (profile 5, 10 units, order total ₹106,280). Flipkart says: “UPI cannot be used for payments over ₹1,00,000.” Nothing was ordered; try fewer units per order, another profile, or anot | shots/flipkart_p5_upi_x10_NO.png
+flipkart p5 upi        x9  OK | ₹95,652 | shots/flipkart_p5_upi_x9_OK.png
+flipkart p5 cod        x7  NO | Cash on Delivery not available (profile 5, 7 units, order total ₹74,396). Flipkart says: “Cash on Delivery(CoD) is not available for this order. It may not be supported for the product or selected are | shots/flipkart_p5_cod_x7_NO.png
+flipkart p5 cod        x6  OK | ₹63,937 | shots/flipkart_p5_cod_x6_OK.png

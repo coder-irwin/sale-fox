@@ -26,3 +26,4 @@ creds.txt
 **/dist/
 **/reliance_profiles/
 .DS_Store
+**/data/store_answers.json

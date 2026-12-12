@@ -36,6 +36,7 @@ ORDER_FIELDS = [
     "details",
     "card_last4",
     "batch",
+    "owner",  # username of the client who started it; '' = admin (11 Dec 2026)
 ]
 
 STATUS_LABELS = {

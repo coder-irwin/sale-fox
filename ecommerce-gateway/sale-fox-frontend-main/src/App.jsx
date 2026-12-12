@@ -9,6 +9,7 @@ import StoreHealthPage from "./components/StoreHealthPage";
 import { listPriceAlerts } from "./services/priceWatchService";
 import SetupStatusCard from "./components/SetupStatusCard";
 import SetupPage from "./components/SetupPage";
+import AdminPage from "./components/AdminPage";
 import { UNIFIED_API_BASE } from "./services/scrapersConfig";
 import ScraperDropdown from "./components/ScraperDropdown";
 import SortDropdown from "./components/SortDropdown";
@@ -53,6 +54,14 @@ function getAutomationStoreId(value) {
 
 function App() {
   const [activeTab, setActiveTab] = useState("All Products");
+  // Signed-in user (admin / client), 11 Dec 2026
+  const [me, setMe] = useState(null);
+  useEffect(() => {
+    fetch(`${UNIFIED_API_BASE}/me`, { signal: AbortSignal.timeout(10000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setMe(d))
+      .catch(() => {});
+  }, []);
   // Phase 0: a new install without any store account opens Account Setup first (9 Dec 2026).
   useEffect(() => {
     fetch(`${UNIFIED_API_BASE}/setup/overview`, { signal: AbortSignal.timeout(10000) })
@@ -448,6 +457,7 @@ function matchesPlatform(product, selectedPlatform) {
     <div className="app">
       {/* Modern Left Sidebar */}
       <Sidebar
+        user={me}
         activeItem={selectedPlatform}
         onSelectItem={(item) => {
           if (item === "Croma" || item === "Amazon" || item === "Flipkart" || item === "Reliance" || item === "Reliance Digital" || item === "JioMart") {
@@ -529,7 +539,7 @@ function matchesPlatform(product, selectedPlatform) {
         )}
 
         {/* Big Hero Search Bar with unified API scraper monitor (hidden on Account Setup: one task at a time) */}
-        {activeTab !== "Setup" && (
+        {activeTab !== "Setup" && activeTab !== "Admin" && (
           <BigSearchBar
             searchQuery={searchQuery}
             onSearchChange={(val) => {
@@ -1398,6 +1408,7 @@ function matchesPlatform(product, selectedPlatform) {
         )}
 
         {activeTab === "Setup" && <SetupPage onDone={() => setActiveTab("Dashboard")} />}
+        {activeTab === "Admin" && me?.role === "admin" && <AdminPage />}
         {activeTab === "Orders" && <OrdersPage />}
 
         {activeTab === "Store Health" && <StoreHealthPage />}

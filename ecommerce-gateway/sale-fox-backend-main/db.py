@@ -124,6 +124,14 @@ MIGRATIONS = [
     ALTER TABLE notifications ADD COLUMN payload_json TEXT;
     CREATE INDEX ix_notifications_time ON notifications(created_at)
     """,
+    # 4 (11 Dec 2026): users (admin / client) and who placed each order. Existing orders belong to the admin ('').
+    """
+    CREATE TABLE users (
+        username TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('admin', 'client')), pw_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0
+    );
+    ALTER TABLE orders ADD COLUMN owner TEXT NOT NULL DEFAULT ''
+    """,
 ]
 
 

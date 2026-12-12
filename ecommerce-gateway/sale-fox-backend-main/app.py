@@ -342,7 +342,7 @@ def list_orders():
     import order_tracking
     from order_log import masked, read_orders_full
     reveal = request.args.get("reveal") == "1"
-    orders = read_orders_full()
+    orders = [r for r in read_orders_full() if _owned(r)]  # a client sees only their own orders
     if reveal:
         import db
         db.audit("orders_reveal_pii", "orders", f"{len(orders)} rows")
@@ -363,7 +363,10 @@ def list_orders():
 
 @app.get("/api/orders/<int:row_id>/events")
 def order_event_history(row_id: int):
-    from order_log import order_events
+    from order_log import order_events, read_orders_full
+    row = next((r for r in read_orders_full() if int(r.get("row_id") or 0) == row_id), None)
+    if row is None or not _owned(row):
+        return jsonify({"error": "Order row not found."}), 404
     return jsonify({"row_id": row_id, "events": order_events(row_id)})
 
 
@@ -383,7 +386,7 @@ def cancel_order_route():
     if not isinstance(payload, dict) or payload.get("confirm") is not True:
         return jsonify({"error": "Send confirm: true to cancel an order on the store."}), 400
     rows = [r for r in read_orders() if r.get("recorded_at") == payload.get("recorded_at") and r.get("store") == payload.get("store")]
-    if len(rows) != 1:
+    if len(rows) != 1 or not _owned(rows[0]):
         return jsonify({"error": "Order row not found."}), 404
     try:
         return jsonify(order_cancel.start(rows[0])), 202
@@ -400,7 +403,7 @@ def return_order_route():
     if not isinstance(payload, dict):
         return jsonify({"error": "The request body must be a JSON object."}), 400
     rows = [r for r in read_orders() if r.get("recorded_at") == payload.get("recorded_at") and r.get("store") == payload.get("store")]
-    if len(rows) != 1:
+    if len(rows) != 1 or not _owned(rows[0]):
         return jsonify({"error": "Order row not found."}), 404
     try:
         return jsonify(order_returns.open_return_page(rows[0])), 200
@@ -516,14 +519,30 @@ def _setup_call(fn, *args, **kwargs):
         return jsonify(fn(*args, **kwargs)), 200
     except account_setup.SetupError as exc:
         return jsonify({"error": str(exc)}), 400
+    except PermissionError as exc:
+        return jsonify({"error": str(exc)}), 403
     except RuntimeError as exc:
         return jsonify({"error": str(exc)}), 409
+
+
+def _user():
+    from flask import g
+    return getattr(g, "user", None) or {"username": "admin", "role": "admin"}
+
+
+def _is_admin() -> bool:
+    return _user().get("role") == "admin"
+
+
+def _owned(row) -> bool:
+    """A client sees / acts on only the orders they started; the admin on all."""
+    return _is_admin() or (row.get("owner") or "") == _user()["username"]
 
 
 @app.get("/api/setup/overview")
 def setup_overview_route():
     import account_setup
-    return _setup_call(account_setup.overview)
+    return _setup_call(account_setup.overview, _user())
 
 
 @app.put("/api/setup/profiles/<store>")
@@ -532,7 +551,7 @@ def setup_profiles_route(store):
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not isinstance(data.get("profiles"), list):
         return jsonify({"error": "Send {profiles: [...]}."}), 400
-    return _setup_call(account_setup.save_profiles, store.lower(), data["profiles"])
+    return _setup_call(account_setup.save_profiles, store.lower(), data["profiles"], _user())
 
 
 @app.put("/api/setup/cards")
@@ -570,6 +589,10 @@ def setup_signin_route():
     page = str(d.get("page") or "")
     store = str(d.get("store", "")).lower()
     url = (account_setup.GUIDES.get(store, {}).get("cards_url") or "") if page == "cards" else ""
+    try:
+        account_setup.require_owner(store, account, _user())
+    except PermissionError as exc:
+        return jsonify({"error": str(exc)}), 403
     return _setup_call(account_setup.open_signin, store, account, url)
 
 
@@ -581,6 +604,10 @@ def setup_signin_check_route():
         account = int(d.get("account", 1))
     except (TypeError, ValueError):
         return jsonify({"error": "account must be a number."}), 400
+    try:
+        account_setup.require_owner(str(d.get("store", "")).lower(), account, _user())
+    except PermissionError as exc:
+        return jsonify({"error": str(exc)}), 403
     return _setup_call(account_setup.check_signin, str(d.get("store", "")).lower(), account)
 
 
@@ -618,6 +645,82 @@ def notification_test_route():
     ok, message = dispatch_order_email("Scalefox", "Test email", "Test email from the dashboard",
                                        "If you can read this, order and price-drop emails will arrive here.", "")
     return jsonify({"sent": ok, "message": message}), (200 if ok else 409)
+
+
+# ---------------- Admin (11 Dec 2026): users, every store account, every order (security.py: admin only) ----------------
+@app.get("/api/admin/overview")
+def admin_overview_route():
+    import account_setup
+    import users
+    from accounts import load_accounts
+    from order_log import read_orders_full
+    import order_cancel
+    accounts = load_accounts()
+    stores = {}
+    for store in account_setup.STORES:
+        stores[store] = [{"account": r["account"], "label": r["label"], "login": r["email"], "owner": r.get("owner", "admin"),
+                          "gst_number": r.get("gst_number", ""), "signin": account_setup.signin_state(store, r["account"])}
+                         for r in accounts.get(store, [])]
+    orders = read_orders_full()
+    jobs = order_cancel.jobs()
+    by_owner = {}
+    for o in orders:
+        who = o.get("owner") or "admin"
+        stat = by_owner.setdefault(who, {"orders": 0, "confirmed": 0, "cancelled": 0})
+        stat["orders"] += 1
+        stat["confirmed"] += 1 if o.get("status") == "Confirmed" else 0
+        stat["cancelled"] += 1 if (o.get("status") or "").startswith("Cancel") else 0
+    recent = [{"id": o.get("row_id"), "recorded_at": o.get("recorded_at"), "store": o.get("store"), "account": o.get("account"),
+               "owner": o.get("owner") or "admin", "product_name": o.get("product_name"), "status": o.get("status"),
+               "order_id": o.get("order_id"), "total_amount": o.get("total_amount"), "payment_method": o.get("payment_method"),
+               "cancel_state": jobs.get(o.get("order_id") or "", {})} for o in orders[:60]]
+    return jsonify({"users": users.list_users(), "stores": stores, "orders_by_owner": by_owner, "recent_orders": recent,
+                    "cancellable_stores": sorted(order_cancel.SUPPORTED)})
+
+
+@app.post("/api/admin/users")
+def admin_create_user_route():
+    import users
+    d = request.get_json(silent=True) or {}
+    try:
+        return jsonify(users.create(d.get("username"), d.get("password"), d.get("role") or "client")), 201
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.post("/api/admin/users/<username>")
+def admin_update_user_route(username):
+    import users
+    d = request.get_json(silent=True) or {}
+    try:
+        return jsonify(users.update(username, password=d.get("password") or None,
+                                    disabled=d["disabled"] if isinstance(d.get("disabled"), bool) else None))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.post("/api/admin/accounts/owner")
+def admin_account_owner_route():
+    """Give one store account to a user (or back to the admin)."""
+    import account_setup
+    import users
+    d = request.get_json(silent=True) or {}
+    store, owner = str(d.get("store", "")).lower(), str(d.get("owner") or "admin").lower()
+    try:
+        account = int(d.get("account"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "account must be a number."}), 400
+    if owner != "admin" and not users.get(owner):
+        return jsonify({"error": f"No user '{owner}'."}), 400
+    with account_setup._lock:
+        data = account_setup._read_accounts_raw()
+        rows = [e for e in (data.get(store) or []) if isinstance(e, dict)]
+        hit = next((e for e in rows if int(e.get("account", 0) or 0) == account), None)
+        if hit is None:
+            return jsonify({"error": f"No {store} profile {account}."}), 404
+        hit["owner"] = owner
+        account_setup._write_accounts_raw(data)
+    return jsonify({"store": store, "account": account, "owner": owner})
 
 
 @app.get("/api/store-rules")

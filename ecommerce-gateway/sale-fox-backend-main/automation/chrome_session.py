@@ -26,7 +26,7 @@ BASE_PORT = int(os.environ.get("AUTOMATION_DEVTOOLS_BASE_PORT", "9400"))
 
 
 def debug_port(brand_directory: str, account: int) -> int:
-    """Stable per store × profile: 9400 + (store slot × 10) + account (1–5)."""
+    """Stable per store × profile: 9400 + (store slot × 10) + account (1–10; each store has a block of 10 ports)."""
     slot = zlib.crc32(brand_directory.encode()) % 50
     return BASE_PORT + slot * 10 + int(account)
 

@@ -370,6 +370,20 @@ def _read_quantity_text(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def _store_quantity_message(driver: Any) -> str:
+    """A store's own quantity-limit notice on screen (Reliance 11 Dec 2026: "Maximum quantity allowed for the product
+    has been exceeded"), else ''."""
+    try:
+        return str(driver.execute_script("""
+          const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          const hit = [...document.querySelectorAll('[role=alert], [class*=toast i], [class*=snackbar i], [class*=notification i], div, span, p')]
+            .filter(e => vis(e) && e.childElementCount < 3 && /(maximum|max\\.?) (quantity|qty|limit)|quantity (limit|exceeded)|only \\d+ (unit|item)s? (per|allowed)/i
+              .test((e.innerText || '').trim()) && (e.innerText || '').length < 160);
+          return hit.length ? hit[hit.length - 1].innerText.trim().replace(/\\s+/g, ' ').replace(/^[^A-Za-z]+/, '') : '';""") or "").strip()
+    except Exception:
+        return ""
+
+
 def set_checkout_quantity(driver: Any, store: str, quantity: int, product_name: str = "") -> int:
     """Set and verify quantity on the current product/cart page, or fail closed."""
     if not isinstance(quantity, int) or isinstance(quantity, bool) or not 1 <= quantity <= MAX_BULK_QUANTITY:
@@ -445,8 +459,21 @@ def set_checkout_quantity(driver: Any, store: str, quantity: int, product_name: 
             button = plus_button if current < quantity else minus_button
             if button is None or not button.is_enabled():
                 break
-            button.click()
+            try:
+                button.click()
+            except Exception:
+                # 11 Dec 2026 (Reliance, 5 units): a store toast covered the "+" button and the raw Selenium text
+                # reached the user. Show the store's own words instead.
+                said = _store_quantity_message(driver)
+                raise BulkQuantityError(
+                    f"{store} stopped the quantity at {current}, not {quantity}."
+                    + (f" {store} says: \u201c{said}\u201d" if said else "")
+                    + " Checkout was stopped before payment; use fewer units per order.")
             time.sleep(0.25)
+            said = _store_quantity_message(driver)
+            if said and current < quantity:
+                raise BulkQuantityError(f"{store} stopped the quantity below {quantity}. {store} says: \u201c{said}\u201d "
+                                        "Checkout was stopped before payment; use fewer units per order.")
             current = _read_quantity(element)
             if current is None:
                 break

@@ -50,7 +50,7 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual([r["account"] for r in rows], [1, 2])
         self.assertTrue(rows[1]["amazon_business"])
-        for bad in ([{"account": 1, "login": "nope"}], [{"account": 7}], [{"account": 1}, {"account": 1}],
+        for bad in ([{"account": 1, "login": "nope"}], [{"account": 11}], [{"account": 1}, {"account": 1}],
                     [{"account": 1, "gstin": GSTIN[:-1] + ("A" if GSTIN[-1] != "A" else "B")}]):
             self.assertTrue(a.validate_profiles("flipkart", bad)[1], bad)
         _, _, warnings = a.validate_profiles("amazon", [{"account": 1, "gstin": GSTIN}])
@@ -62,7 +62,7 @@ class ValidationTests(unittest.TestCase):
                     {"last4": "1234", "pin": "0000"}):
             self.assertTrue(a.validate_cards([bad])[1], bad)
         self.assertTrue(a.validate_cards([{"last4": "1234"}, {"last4": "1234"}])[1])
-        clean, errors = a.validate_cards([{"label": "HDFC", "last4": "12 34", "saved_on": {"Amazon": [1, 9], "flipkart": []}}])
+        clean, errors = a.validate_cards([{"label": "HDFC", "last4": "12 34", "saved_on": {"Amazon": [1, 12], "flipkart": []}}])
         self.assertEqual(errors, [])
         self.assertEqual(clean[0]["saved_on"], {"amazon": [1]})
 
@@ -209,3 +209,25 @@ class ApiTests(TempFiles):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TenProfilesTests(TempFiles):
+    """11 Dec 2026: up to 10 profiles per store (the client brings more numbers; Flipkart had all 5 in use)."""
+
+    def test_profiles_6_to_10_are_saved_and_listed_11_refused(self):
+        rows = [{"account": n, "login": f"98765432{n:02d}"} for n in range(1, 11)]
+        a.save_profiles("flipkart", rows)
+        self.assertEqual([e["account"] for e in self.accounts()["flipkart"]], list(range(1, 11)))
+        from accounts import profiles_for
+        self.assertEqual(len([p for p in profiles_for("flipkart") if p.get("email") or p.get("login")]), 10)
+        with self.assertRaises(a.SetupError):
+            a.save_profiles("flipkart", rows + [{"account": 11, "login": "9876543211"}])
+
+    def test_orders_accept_profile_10_and_refuse_11(self):
+        import unified_automation as ua
+        a.save_profiles("flipkart", [{"account": 10, "login": "9876543210"}])
+        engine = ua.ENGINES["flipkart"]
+        req = ua.validate_checkout_request(engine, "flipkart", {"product_name": "x", "payment_method": "upi", "account": 10, "quantity": 1})
+        self.assertEqual(req["account"], 10)
+        with self.assertRaises(ua.CheckoutRequestError):
+            ua.validate_checkout_request(engine, "flipkart", {"product_name": "x", "payment_method": "upi", "account": 11, "quantity": 1})

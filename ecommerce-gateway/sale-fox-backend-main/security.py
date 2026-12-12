@@ -103,13 +103,44 @@ def allowed_origins() -> set[str]:
     return {f"http://127.0.0.1:{port}", f"http://localhost:{port}", "http://localhost:5173", "http://127.0.0.1:5173"} | extra
 
 
-def is_authenticated(req) -> bool:
+ADMIN = {"username": "admin", "role": "admin"}
+# Admin-only areas (11 Dec 2026): users, cards, payment defaults, email, card import, editing order rows.
+ADMIN_ONLY = ("/api/admin/", "/api/setup/cards", "/api/setup/defaults", "/api/setup/email", "/api/notifications/test",
+              "/import-cards", "/api/orders/update", "/api/orders/export.csv", "/api/orders/tracking/refresh")
+
+
+def user_session_value(username: str, token: str | None = None) -> str:
+    """Session cookie of a client user: 'u:<name>:<HMAC(token, name)>' (rotating the token signs everyone out)."""
+    sig = hmac.new((token or get_token()).encode(), f"user:{username}".encode(), hashlib.sha256).hexdigest()
+    return f"u:{username}:{sig}"
+
+
+def current_user(req) -> dict | None:
+    """{'username', 'role'} for this request, or None. The API token / its session cookie is the admin."""
     token = get_token()
     sent = req.headers.get(HEADER, "")
     if sent and hmac.compare_digest(sent, token):
-        return True
+        return dict(ADMIN)
     cookie = req.cookies.get(COOKIE, "")
-    return bool(cookie) and hmac.compare_digest(cookie, session_value(token))
+    if not cookie:
+        return None
+    if hmac.compare_digest(cookie, session_value(token)):
+        return dict(ADMIN)
+    if cookie.startswith("u:") and cookie.count(":") == 2:
+        name = cookie.split(":")[1]
+        if hmac.compare_digest(cookie, user_session_value(name, token)):
+            try:
+                import users
+                user = users.get(name)
+            except Exception:  # noqa: BLE001  (database not ready)
+                return None
+            if user and not user["disabled"]:
+                return {"username": user["username"], "role": user["role"]}
+    return None
+
+
+def is_authenticated(req) -> bool:
+    return current_user(req) is not None
 
 
 def rate_limited(path: str, client: str) -> bool:
@@ -130,8 +161,21 @@ def rate_limited(path: str, client: str) -> bool:
     return False
 
 
+LOGIN_PAGE = """<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Scalefox · Sign in</title>
+<style>body{font:15px system-ui,sans-serif;background:#f1f5f9;margin:0;display:grid;place-items:center;min-height:100vh}
+form{background:#fff;padding:28px;border-radius:12px;box-shadow:0 4px 24px #0001;width:320px}h2{margin:0 0 4px}p{color:#64748b;margin:0 0 16px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}input{width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:6px}
+button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:6px;background:#2874f0;color:#fff;font-weight:600;cursor:pointer}
+details{margin-top:14px;font-size:13px;color:#475569}</style>
+<form method=post><h2>Scalefox</h2><p>Sign in to continue</p>
+<label>Username</label><input name=username autocomplete=username autofocus>
+<label>Password</label><input name=password type=password autocomplete=current-password>
+<details><summary>Admin key instead</summary><input name=token type=password autocomplete=off placeholder="Admin key"></details>
+<button>Sign in</button></form>"""
+
+
 def install(app) -> None:
-    from flask import jsonify, make_response, request, redirect
+    from flask import g, jsonify, make_response, request, redirect
     from flask_cors import CORS
 
     token = get_token()  # create ~/.sale-fox/api_token at startup so local tools can authenticate at once
@@ -166,8 +210,12 @@ def install(app) -> None:
             return None
         if request.method == "OPTIONS":
             return None
-        if not is_authenticated(request):
+        user = current_user(request)
+        if user is None:
             return jsonify({"error": "Authentication required."}), 401
+        g.user = user
+        if user["role"] != "admin" and any(path.startswith(p) or p in path for p in ADMIN_ONLY):
+            return jsonify({"error": "Only the admin can do this."}), 403
         return None
 
     @app.after_request
@@ -187,16 +235,30 @@ def install(app) -> None:
     @app.route("/login", methods=["GET", "POST"])
     def _login():
         if request.method == "GET":
-            return ("<!doctype html><title>Sale-Fox login</title><form method=post style='font:16px sans-serif;margin:15vh auto;width:320px'>"
-                    "<h2>Sale-Fox</h2><p>Enter the API token (server: ~/.sale-fox/api_token).</p>"
-                    "<input name=token type=password style='width:100%;padding:8px' autofocus>"
-                    "<button style='margin-top:12px;padding:8px 16px'>Sign in</button></form>")
-        sent = (request.form.get("token") or (request.get_json(silent=True) or {}).get("token") or "").strip()
-        if not (sent and hmac.compare_digest(sent, get_token())):
-            return jsonify({"error": "Wrong token."}), 401
+            return LOGIN_PAGE
+        body = request.get_json(silent=True) or {}
+        sent = (request.form.get("token") or body.get("token") or "").strip()
+        username = (request.form.get("username") or body.get("username") or "").strip().lower()
+        password = request.form.get("password") or body.get("password") or ""
+        if sent:
+            if not hmac.compare_digest(sent, get_token()):
+                return jsonify({"error": "Wrong key."}), 401
+            value = session_value()
+        elif username and password:
+            import users
+            user = users.verify(username, password)
+            if not user:
+                return jsonify({"error": "Wrong username or password."}), 401
+            value = user_session_value(user["username"])
+        else:
+            return jsonify({"error": "Enter your username and password (or the admin key)."}), 400
         resp = make_response(redirect("/"))
-        resp.set_cookie(COOKIE, session_value(), httponly=True, samesite="Strict", secure=request.is_secure, path="/")
+        resp.set_cookie(COOKIE, value, httponly=True, samesite="Strict", secure=request.is_secure, path="/")
         return resp
+
+    @app.get("/api/me")
+    def _me():
+        return jsonify(g.user)
 
     @app.post("/api/logout")
     def _logout():

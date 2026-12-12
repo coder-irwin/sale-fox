@@ -49,6 +49,7 @@ def main():
     from selenium import webdriver
     from selenium.webdriver.common.by import By
     from selenium.webdriver.common.keys import Keys
+    appmod.DATA_DIR = TMP / "data"  # never write sample results into the real product caches (10 Dec 2026)
     patch.object(appmod, "run_scraper", fake_run_scraper).start()
     server = make_server("127.0.0.1", PORT, appmod.app, threaded=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()

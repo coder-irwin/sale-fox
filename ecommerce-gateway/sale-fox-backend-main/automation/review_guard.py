@@ -274,6 +274,16 @@ def _pause_for_approval(engine, driver, original, label: str) -> None:
     price_warning = price_jump(context.get("expected_price"), context.get("quantity") or 1, total_value)
     if total_value:
         context["final_total"] = total_value  # recorded with the order (unit price / total columns)
+    try:  # 11 Dec 2026: the store accepted this method at this total (smart plan / instant checks learn from it)
+        import store_answers
+        method = str(context.get("payment_method") or "").lower()
+        method = "cards" if method in ("card", "credit_debit") else method
+        store_answers.record(str(getattr(engine, "brand", "")).lower().replace(" digital", "").replace(" ", ""),
+                             context.get("account", ""), method, context.get("quantity") or 1, total_value, True, [],
+                             bool(context.get("rehearsal")),
+                             store_answers.product_key(context.get("product_url"), context.get("product_name")))
+    except Exception:
+        pass
     if price_warning:
         engine.log(price_warning, "WARNING")
     if cap and price_warning:

@@ -155,10 +155,15 @@ class B4B5AmazonTests(unittest.TestCase):
         s = self.system()
         driver = MagicMock()
         driver.execute_script.side_effect = lambda js, *a: True if "unavailable" in js else None
+        engine = MagicMock()
+        engine.run_context = {"account": 2, "quantity": 1}
         with patch.object(s, "_click_label") as click, self.assertRaises(RuntimeError) as ctx:
-            s._pay_cod(driver, MagicMock(), "cable")
+            s._pay_cod(driver, engine, "cable")
         click.assert_not_called()
-        self.assertIn("COD not available on this account", str(ctx.exception))
+        # 11 Dec 2026: Amazon's own words + the order facts, no guessed cause
+        self.assertIn("Cash on Delivery not available (profile 2, 1 unit)", str(ctx.exception))
+        self.assertIn("Amazon says: \u201cUnavailable for this payment.\u201d", str(ctx.exception))
+        self.assertNotIn("often because", str(ctx.exception))
 
     def test_cod_unavailable_message_kept_by_the_error_handler(self):
         from unified_automation import AutomationEngine
@@ -170,8 +175,11 @@ class B4B5AmazonTests(unittest.TestCase):
         engine.run_context = {}
         engine.driver = None
         with patch.object(AutomationEngine, "log"), patch.object(AutomationEngine, "record_order"):
-            engine.handle_pipeline_error(RuntimeError("COD not available on this account: Amazon marks it 'Unavailable'"))
-        self.assertIn("on this account", engine.state["error"])
+            engine.handle_pipeline_error(RuntimeError(
+                "Cash on Delivery not available (profile 2, 1 unit). Amazon says: \u201cUnavailable for this payment.\u201d "
+                "Nothing was ordered."))
+        self.assertIn("Amazon says: \u201cUnavailable for this payment.\u201d", engine.state["error"])
+        self.assertNotIn("offers no Cash on Delivery", engine.state["error"])
 
 
 class B6B8MessageTests(unittest.TestCase):
@@ -232,8 +240,9 @@ class B9StoreRulesTests(unittest.TestCase):
         s = store_rules.smart_plan("amazon", "cod", 10, [1, 2], 127)  # cheap item: 1 per order, one COD order per profile
         self.assertEqual((s["covered"], s["shortfall"]), (2, 8))
         self.assertTrue(any("need UPI" in w for w in s["why"]))
-        s = store_rules.smart_plan("amazon", "cod", 6, [1, 2], 15000)  # phones: 3 per order on each profile
-        self.assertEqual([(o["account"], o["quantity"]) for o in s["plan"]], [(1, 3), (2, 3)])
+        s = store_rules.smart_plan("amazon", "cod", 6, [1, 2], 15000)  # phones: ₹30,000 per COD order (11 Dec 2026:
+        self.assertEqual([(o["account"], o["quantity"]) for o in s["plan"]], [(1, 2), (2, 2)])  # ₹33,602 was refused)
+        self.assertEqual(s["shortfall"], 2)
         s = store_rules.smart_plan("jiomart", "cod", 3, [1, 2], 199)
         self.assertEqual(s["units_per_order"], 1)
 

@@ -1,0 +1,20 @@
+amazon   cod        [1]     -> failed | p1:FAILED; p1:PENDING | Cash on Delivery not available (profile 1, 1 unit). Amazon says: “Cash on Delivery/Pay on Delivery Unavailable for this payment.” Nothing was ordered; try fewer units per order, another profile, or another payment method.
+amazon   upi        [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+amazon   netbanking [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+amazon   cards      [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+flipkart cod        [2, 3]  -> rehearsed | p2:REHEARSED; p3:REHEARSED | 
+flipkart upi        [2, 3]  -> rehearsed | p2:REHEARSED; p3:REHEARSED | 
+flipkart netbanking [2, 3]  -> rehearsed | p2:REHEARSED; p3:REHEARSED | 
+flipkart cards      [2, 3]  -> failed | p2:REHEARSED; p3:FAILED | Flipkart checkout did not open: Buy Now did not lead to checkout. Nothing was ordered. Pick a deliverable product/colour or change the account's address.
+jiomart  cod        [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+jiomart  upi        [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+jiomart  netbanking [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+jiomart  cards      [1, 2]  -> rehearsed | p1:REHEARSED; p2:REHEARSED | 
+croma    cod        [2]     -> refused at start |  | {'error': 'Croma has no Cash on Delivery: choose UPI, card, EMI, net banking.'}
+croma    upi        [2]     -> rehearsed | p2:REHEARSED; p2:REHEARSED | 
+croma    netbanking [2]     -> rehearsed | p2:REHEARSED; p2:REHEARSED | 
+croma    cards      [2]     -> rehearsed | p2:REHEARSED; p2:REHEARSED | 
+reliance cod        [1]     -> failed | p1:FAILED; p1:PENDING | COD not available: Reliance Digital did not offer Cash on Delivery on this checkout. Detail: Reliance Digital did not show a Cash on Delivery option. Nothing was submitted. Nothing was ordered.
+reliance upi        [1]     -> rehearsed | p1:REHEARSED; p1:REHEARSED | 
+reliance netbanking [1]     -> rehearsed | p1:REHEARSED; p1:REHEARSED | 
+reliance cards      [1]     -> refused at start |  | {'error': "Order 1 (profile 1): Card check is not possible on Reliance Digital: its card form appears only after 'Pay Now', and Reliance records the order at that click. Nothing was started."}

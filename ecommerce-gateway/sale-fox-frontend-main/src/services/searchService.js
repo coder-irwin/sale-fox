@@ -620,17 +620,34 @@ export async function searchSingleScraper(scraper, query, filters = {}, onProgre
 
     // 2. Poll the unified job status until completed or timed out.
     const maxPollAttempts = 180;
+    // 11 Dec 2026: when all 10 stores start at once the local server can be busy for a few seconds; one slow status
+    // reply (3 s limit) used to mark the store "Error" while its search went on and finished fine. A status check
+    // may now be slow or fail a few times in a row before the store counts as failed.
+    const maxStatusMisses = 8;
+    let statusMisses = 0;
     for (let attempt = 0; attempt < maxPollAttempts; attempt++) {
       await new Promise((r) => setTimeout(r, 1000));
 
-      const statusRes = await fetch(`${scraper.baseUrl}${scraper.statusEndpoint}`, {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!statusRes.ok) {
-        throw new Error(`${scraper.name} status returned HTTP ${statusRes.status}`);
+      let statusRes;
+      try {
+        statusRes = await fetch(`${scraper.baseUrl}${scraper.statusEndpoint}`, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch (pollErr) {
+        statusMisses += 1;
+        if (statusMisses >= maxStatusMisses) throw pollErr;
+        continue;
       }
+      if (!statusRes.ok) {
+        statusMisses += 1;
+        if (statusRes.status < 500 || statusMisses >= maxStatusMisses) {
+          throw new Error(`${scraper.name} status returned HTTP ${statusRes.status}`);
+        }
+        continue;
+      }
+      statusMisses = 0;
       const job = await statusRes.json();
       const progress = Number(job.progress) || Math.min(15 + attempt * 4, 95);
       const message =

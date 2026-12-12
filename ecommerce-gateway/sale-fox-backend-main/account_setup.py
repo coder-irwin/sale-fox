@@ -57,7 +57,7 @@ GUIDES: Dict[str, Dict[str, Any]] = {
         "cards": "Saved during the first card payment ('Save card'), then under Account → Saved Cards.",
         "cards_url": "https://www.flipkart.com/account/carddetails",
         "cod": "COD on most items; UPI is 'Unavailable' above about ₹1 lakh and COD is off for some phones.",
-        "tips": ["Up to 5 profiles work well for bulk rotation.",
+        "tips": [f"Up to {MAX_ACCOUNTS} profiles per store for bulk rotation.",
                  "Set the default address to the delivery PIN (110058)."],
     },
     "jiomart": {
@@ -217,16 +217,48 @@ def _write_accounts_raw(data: Dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def save_profiles(store: str, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def owner_of(store: str, account: int) -> str:
+    for entry in (_read_accounts_raw().get(store) or []):
+        if isinstance(entry, dict) and int(entry.get("account", 0) or 0) == int(account):
+            return str(entry.get("owner") or "admin").lower()
+    return ""
+
+
+def require_owner(store: str, account: int, user: Dict[str, Any] | None) -> None:
+    """Clients may only use their own store accounts (the admin may use every account)."""
+    if not user or user.get("role") == "admin":
+        return
+    if owner_of(store, account) != user.get("username"):
+        raise PermissionError(f"{STORE_NAMES.get(store, store)} profile {account} belongs to another user.")
+
+
+def save_profiles(store: str, rows: List[Dict[str, Any]], user: Dict[str, Any] | None = None) -> Dict[str, Any]:
     clean, errors, warnings = validate_profiles(store, rows)
     if errors:
         raise SetupError("; ".join(errors))
+    is_admin = not user or user.get("role") == "admin"
     with _lock:
         data = _read_accounts_raw()
+        existing = [e for e in (data.get(store) or []) if isinstance(e, dict)]
+        owners = {int(e.get("account", 0) or 0): str(e.get("owner") or "admin").lower() for e in existing}
+        if is_admin:
+            for r in clean:  # the admin keeps each account's owner (changed on the Admin page)
+                r["owner"] = owners.get(r["account"], "admin")
+        else:
+            me = user["username"]
+            others = [{**e, "owner": str(e.get("owner") or "admin").lower()} for e in existing
+                      if str(e.get("owner") or "admin").lower() != me]
+            taken = {int(e.get("account", 0) or 0) for e in others}
+            clash = [r["account"] for r in clean if r["account"] in taken]
+            if clash:
+                raise SetupError(f"Profile {', '.join(map(str, clash))} is already used by another user; pick a free number (1-{MAX_ACCOUNTS}).")
+            for r in clean:
+                r["owner"] = me
+            clean = sorted(others + clean, key=lambda r: int(r.get("account", 0) or 0))
         data[store] = clean
         registry = dict(data.get("_gst_registry") or {})
-        for r in clean:
-            if r["gst_number"] and r["gst_business_name"]:
+        for r in clean:  # other users' rows come straight from the file and may lack these keys
+            if r.get("gst_number") and r.get("gst_business_name"):
                 registry[r["gst_number"]] = r["gst_business_name"]
         if registry:
             data["_gst_registry"] = registry
@@ -440,9 +472,11 @@ def open_signin(store: str, account: int, url: str = "", watch_minutes: int = 15
 
 
 # ---------------------------------------------------------------- overview
-def overview() -> Dict[str, Any]:
+def overview(user: Dict[str, Any] | None = None) -> Dict[str, Any]:
     from accounts import load_accounts, setup_defaults
     accounts = load_accounts()
+    if user and user.get("role") != "admin":  # a client sees only their own store accounts
+        accounts = {s: [r for r in rows if r.get("owner") == user.get("username")] for s, rows in accounts.items()}
     cards = list_cards()
     stores = {}
     for s in STORES:
@@ -465,4 +499,7 @@ def overview() -> Dict[str, Any]:
         "defaults": bool(setup_defaults().get("netbanking_bank")),
         "email": email["configured"],
     }
-    return {"stores": stores, "cards": cards, "defaults": setup_defaults(), "email": email, "progress": steps}
+    # On a server the store windows open on its virtual screen, seen through the remote view (11 Dec 2026, AWS)
+    remote_view = os.environ.get("SALEFOX_REMOTE_VIEW_URL", "").strip()
+    return {"stores": stores, "cards": cards, "defaults": setup_defaults(), "email": email, "progress": steps,
+            "remote_view_url": remote_view, "role": (user or {}).get("role", "admin")}

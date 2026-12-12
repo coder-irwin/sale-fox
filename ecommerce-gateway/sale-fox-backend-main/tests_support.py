@@ -4,6 +4,8 @@ import os
 os.environ.setdefault("SALEFOX_API_TOKEN", "test-token-for-unit-tests")
 os.environ.setdefault("SALEFOX_RATE_LIMIT", "0")
 os.environ.setdefault("PORT", "5077")
+import tempfile  # noqa: E402
+os.environ.setdefault("SALEFOX_STORE_ANSWERS", os.path.join(tempfile.mkdtemp(prefix="salefox_answers_"), "answers.json"))
 
 from flask.testing import FlaskClient  # noqa: E402
 

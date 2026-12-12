@@ -207,7 +207,25 @@ const SIDEBAR_SECTIONS = [
   },
 ];
 
-function Sidebar({ activeItem, onSelectItem, isOpen, onClose, counts = {} }) {
+const ADMIN_SECTION = {
+  id: "admin",
+  title: "Admin",
+  items: [
+    {
+      id: "Admin",
+      label: "Admin dashboard",
+      icon: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z" />
+          <polyline points="9 12 11 14 15 10" />
+        </svg>
+      ),
+    },
+  ],
+};
+
+function Sidebar({ activeItem, onSelectItem, isOpen, onClose, counts = {}, user = null }) {
+  const sections = user?.role === "admin" ? [ADMIN_SECTION, ...SIDEBAR_SECTIONS] : SIDEBAR_SECTIONS;
   return (
     <>
       {/* Mobile backdrop */}
@@ -238,7 +256,7 @@ function Sidebar({ activeItem, onSelectItem, isOpen, onClose, counts = {} }) {
 
         {/* Clean Menu Navigation */}
         <nav className="sidebar-nav">
-          {SIDEBAR_SECTIONS.map((section) => (
+          {sections.map((section) => (
             <div key={section.id} className="sidebar-section">
               <div className="sidebar-section-title">{section.title}</div>
               <ul className="sidebar-menu-list">
@@ -285,6 +303,13 @@ function Sidebar({ activeItem, onSelectItem, isOpen, onClose, counts = {} }) {
             </div>
           ))}
         </nav>
+        {user && (
+          <div className="sidebar-user" style={{ padding: "12px 18px", borderTop: "1px solid #e5e7eb", fontSize: 13, color: "#475569" }}>
+            Signed in as <strong>{user.username}</strong> ({user.role}){" · "}
+            <button type="button" onClick={async () => { await fetch("/api/logout", { method: "POST" }); window.location.href = "/login"; }}
+              style={{ background: "none", border: "none", color: "#2563eb", cursor: "pointer", padding: 0 }}>Sign out</button>
+          </div>
+        )}
       </aside>
     </>
   );

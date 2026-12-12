@@ -278,7 +278,9 @@ class DashboardE2E(unittest.TestCase):
         self.wait("return !!document.querySelector('[data-testid=smart-plan]')", 10)
         plan = self.js("return document.querySelector('[data-testid=smart-plan]').innerText")
         self.assertIn("Smart plan", plan)
-        self.assertEqual(self.js("return document.querySelector(\"[aria-label='Units per order']\").value"), "9")  # filled by the plan
+        # filled by the plan; no store answers in this test, so Flipkart's published ₹50,000 COD limit decides (11 Dec)
+        self.assertEqual(self.js("return document.querySelector(\"[aria-label='Units per order']\").value"), "3")
+        self.assertIn("published", plan)
         self.js("const r=document.querySelector(\"[aria-label='Rehearsal']\"); if (!r.checked) r.click();")
         self.assertIn("Rehearsal", self.js("return [...document.querySelectorAll('.section-badge')].map(b=>b.innerText).join(' ')"))
         self.js("document.querySelector('.samsung-bulk-close, [aria-label=Close]') && document.querySelector('.samsung-bulk-close, [aria-label=Close]').click()")

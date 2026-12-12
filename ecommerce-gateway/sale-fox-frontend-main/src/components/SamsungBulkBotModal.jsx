@@ -557,7 +557,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   const bulkPerOrderNum = Math.min(MAX_BULK_QUANTITY, Math.max(1, parseInt(bulkPerOrder, 10) || 1));
   const bulkOrderCount = bulkTotalNum > 0 ? Math.ceil(bulkTotalNum / bulkPerOrderNum) : 0;
   const bulkRunning = bulkBatch?.status === "running";
-  // the server lists profiles 1–5 for every store; only those with a login ID are set up (others say "Profile N")
+  // the server lists profiles 1–10 for every store; only those with a login ID are set up (others say "Profile N")
   const configuredProfiles = new Set((profileAccounts || []).filter((a) => a.email).map((a) => Number(a.account)));
   const configuredKey = [...configuredProfiles].sort().join(",");
   // 10 Dec 2026: every set-up profile is ticked by default (was profile 1 only)
@@ -577,13 +577,14 @@ export default function SamsungBulkBotModal({ product, onClose }) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ payment_method: paymentMethod, total_units: bulkTotalNum, units_per_order: bulkPerOrderNum,
-            accounts: bulkAccounts, expected_price: unitPriceNum || undefined, rehearsal: bulkRehearsal }),
+            accounts: bulkAccounts, expected_price: unitPriceNum || undefined, rehearsal: bulkRehearsal,
+            product_url: productUrl || undefined, product_name: product?.name || undefined }),
         });
         const data = await res.json();
         if (!active || !res.ok) return;
         setBulkCheck(data);
         const smart = data.smart;
-        if (smart && !bulkTouched.perOrder && smart.units_per_order !== bulkPerOrderNum) setBulkPerOrder(smart.units_per_order);
+        if (smart && smart.units_per_order > 0 && !bulkTouched.perOrder && smart.units_per_order !== bulkPerOrderNum) setBulkPerOrder(smart.units_per_order);
       } catch {
         /* the check is advisory; the backend refuses the same things on Start */
       }
@@ -596,7 +597,7 @@ export default function SamsungBulkBotModal({ product, onClose }) {
   const bulkErrors = bulkCheck?.errors || [];
   const bulkWarnings = bulkCheck?.warnings || [];
   const smartPlan = bulkCheck?.smart || null;
-  const smartDiffers = smartPlan && (smartPlan.units_per_order !== bulkPerOrderNum
+  const smartDiffers = smartPlan && smartPlan.units_per_order > 0 && (smartPlan.units_per_order !== bulkPerOrderNum
     || smartPlan.profiles.join(",") !== [...bulkAccounts].sort().join(","));
   const applySmartPlan = () => {
     if (!smartPlan) return;

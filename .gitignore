@@ -54,3 +54,4 @@ tools/client_setup.json
 **/*.bak-*
 **/data/signin_status.json
 /.dev/
+/.deploy/

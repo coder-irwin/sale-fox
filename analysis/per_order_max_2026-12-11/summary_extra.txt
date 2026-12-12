@@ -1,0 +1,3 @@
+amazon   p1 upi        x8  -> OK | ₹89,597.00
+amazon   p1 upi        x9  -> NO | UPI not offered: Amazon shows no UPI option for this order (only cards / Pay Later / Net Banking / EMI / COD). Nothing was paid.
+reliance p1 upi        x2  -> NO | Reliance is delivering to '', not the 110058 address, and it could not be switched. Nothing was ordered; choose the address on Reliance's order review and run again.

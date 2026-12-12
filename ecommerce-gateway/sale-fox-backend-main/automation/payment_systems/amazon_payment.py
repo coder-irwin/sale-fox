@@ -219,11 +219,12 @@ return i >= 0 && /^.{0,160}unavailable/i.test(t.slice(i, i + 200));
         except Exception:
             cod_off = False
         if cod_off:
-            # 10 Dec 2026, profile 2: "Cash on Delivery/Pay on Delivery … Unavailable for this payment" while an earlier
-            # COD order of the same item was still open on that account; the old code "selected" it and failed later.
-            raise RuntimeError("COD not available on this account: Amazon marks Cash on Delivery 'Unavailable' for this "
-                               "order (often because an earlier COD order of the same item is still open on this "
-                               "account). Nothing was ordered; use another profile or another payment method.")
+            # 11 Dec 2026: show Amazon's own words (e.g. "Unavailable for this payment") + the order facts; no guessed
+            # cause. Amazon gives no reason on the page (only a greyed option), so none is invented.
+            import store_says
+            words = store_says.option_unavailable(driver, r"cash on delivery|pay on delivery") or ["Unavailable for this payment"]
+            raise RuntimeError(store_says.unavailable_message(engine, "Amazon", "Cash on Delivery", words,
+                                                              store_says.page_total(driver)))
         selected = (
             self._click_label(driver, "cash on delivery/pay on delivery")
             or self._click_label(driver, "pay on delivery")

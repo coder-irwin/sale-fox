@@ -63,7 +63,7 @@ class AccountsTests(unittest.TestCase):
 
     def test_invalid_entries_are_rejected(self):
         for bad in (
-            {"flipkart": [{"account": 6, "email": "a@b.com"}]},
+            {"flipkart": [{"account": 11, "email": "a@b.com"}]},
             {"flipkart": [{"account": 1, "email": "not-an-email"}]},
             {"flipkart": [{"account": 1, "gst_number": "12345"}]},
             {"flipkart": {"account": 1}},
